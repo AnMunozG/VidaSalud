@@ -1,0 +1,9 @@
+com\vidasalud\ms_vidasalud_audit\dto\AppointmentAuditEventDto.class
+com\vidasalud\ms_vidasalud_audit\config\KafkaErrorConfig.class
+com\vidasalud\ms_vidasalud_audit\repository\AuditEventRepository.class
+com\vidasalud\ms_vidasalud_audit\MsVidasaludAuditApplication.class
+com\vidasalud\ms_vidasalud_audit\service\AuditEventService.class
+com\vidasalud\ms_vidasalud_audit\consumer\AppointmentEventConsumer.class
+com\vidasalud\ms_vidasalud_audit\controller\AuditController.class
+com\vidasalud\ms_vidasalud_audit\entity\AuditEvent.class
+com\vidasalud\ms_vidasalud_audit\dto\AuditEventResponseDto.class

@@ -1,0 +1,6 @@
+com\vidasalud\ms_vidasalud_report\controller\ReportController.class
+com\vidasalud\ms_vidasalud_report\model\ReportAppointmentEvent$ReportAppointmentEventBuilder.class
+com\vidasalud\ms_vidasalud_report\messaging\AppointmentReportConsumer.class
+com\vidasalud\ms_vidasalud_report\model\ReportAppointmentEvent.class
+com\vidasalud\ms_vidasalud_report\repository\ReportAppointmentEventRepository.class
+com\vidasalud\ms_vidasalud_report\MsVidasaludReportApplication.class

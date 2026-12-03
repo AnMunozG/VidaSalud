@@ -1,0 +1,24 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: ms-vidasalud-report
+  datasource:
+    url: jdbc:oracle:thin:@localhost:1522/FREEPDB1
+    username: VIDASALUD_REPORT
+    password: vidasalud
+    driver-class-name: oracle.jdbc.OracleDriver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.OracleDialect
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: ms-vidasalud-report-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
