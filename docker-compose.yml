@@ -96,6 +96,8 @@ services:
         condition: service_healthy
     environment:
       <<: *backend
+      # Kafka carga clases adicionales al inicializar el productor en la primera atención.
+      JAVA_TOOL_OPTIONS: -Xms32m -Xmx192m -XX:MaxMetaspaceSize=160m -XX:MaxDirectMemorySize=32m -XX:+UseSerialGC -XX:CICompilerCount=1 -XX:ActiveProcessorCount=1 -XX:TieredStopAtLevel=1 -XX:-UsePerfData -XX:+ExitOnOutOfMemoryError -Dspring.jmx.enabled=false -Djava.net.preferIPv4Stack=true
       SPRING_PROFILES_ACTIVE: mariadb
       SPRING_DATASOURCE_URL: jdbc:mariadb://atencionesdb:3306/atenciones
       SPRING_DATASOURCE_USERNAME: vidasalud
@@ -110,7 +112,7 @@ services:
       # Si Kafka no responde, atenciones sigue funcionando y solo registra un WARN.
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-127.0.0.1:9092}
       KAFKA_ENABLED: ${KAFKA_ENABLED:-true}
-    mem_limit: 384m
+    mem_limit: 448m
     networks: [vidasalud]
 
   bff:
