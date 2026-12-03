@@ -31,8 +31,12 @@ import java.util.Optional;
  * se publica el evento {@code record} en RabbitMQ para el flujo de
  * notificaciones.</p>
  *
- * <p>El envío a RabbitMQ es best-effort: si el broker no está disponible, la
- * operación de negocio no falla.</p>
+ * <p>Además, cada hecho de la atención (creada, cambio de estado, eliminada) se
+ * publica en Kafka ({@code appointments.events}) vía {@link AppointmentEventPublisher},
+ * para auditoría y reportería.</p>
+ *
+ * <p>El envío a RabbitMQ y a Kafka es best-effort: si el broker no está disponible,
+ * la operación de negocio no falla.</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -41,6 +45,7 @@ public class AtencionService {
     private static final String EVENTO_CREADA = "ATENCION_CREADA";
     private static final String EVENTO_ESTADO = "ATENCION_ESTADO_CAMBIADO";
     private static final String EVENTO_IMPRESA = "ATENCION_IMPRESA";
+    private static final String EVENTO_ELIMINADA = "ATENCION_ELIMINADA";
 
     private enum FlujoNotificacion {
         ADMISSION, EMAIL, RECORD
@@ -48,6 +53,7 @@ public class AtencionService {
 
     private final AtencionRepository repository;
     private final NotificationPublisher notificationPublisher;
+    private final AppointmentEventPublisher eventPublisher;
     private final AtencionPdfService pdfService;
 
     public List<Atencion> obtenerTodas() {
@@ -68,14 +74,17 @@ public class AtencionService {
         }
         Atencion guardada = repository.save(atencion);
         notificar(EVENTO_CREADA, guardada, FlujoNotificacion.ADMISSION);
+        eventPublisher.publicar(EVENTO_CREADA, guardada, null);
         return guardada;
     }
 
     public Optional<Atencion> cambiarEstado(Long id, String nuevoEstado) {
         return repository.findById(id).map(atencion -> {
+            String estadoAnterior = atencion.getEstado();
             atencion.setEstado(nuevoEstado);
             Atencion guardada = repository.save(atencion);
             notificar(EVENTO_ESTADO, guardada, FlujoNotificacion.EMAIL);
+            eventPublisher.publicar(EVENTO_ESTADO, guardada, estadoAnterior);
             return guardada;
         });
     }
@@ -97,11 +106,13 @@ public class AtencionService {
     }
 
     public boolean eliminar(Long id) {
-        if (repository.existsById(id)) {
-            repository.deleteById(id);
-            return true;
+        Optional<Atencion> existente = repository.findById(id);
+        if (existente.isEmpty()) {
+            return false;
         }
-        return false;
+        repository.deleteById(id);
+        eventPublisher.publicar(EVENTO_ELIMINADA, existente.get(), existente.get().getEstado());
+        return true;
     }
 
     private void notificar(String tipoEvento, Atencion atencion, FlujoNotificacion flujo) {

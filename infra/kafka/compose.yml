@@ -1,22 +1,194 @@
-version: '3.8'
+# Stack de la EC2 Kafka (ec2-kafka):
+#   Kafka 4.x (KRaft, sin ZooKeeper) + Kafka UI + MariaDB + ms-vidasalud-audit + ms-vidasalud-report
+#
+# Uso, desde la raíz del repo:
+#   cp infra/kafka/.env.example infra/kafka/.env   # y editar
+#   docker compose -f infra/kafka/compose.yml --env-file infra/kafka/.env up -d --build
+#
+# Puertos (Security Group de esta EC2):
+#   9092  Kafka   -> solo desde el SG de la EC2 de apps (productor: ms-vidasalud-atenciones)
+#   8084  audit   -> solo desde el SG de la EC2 de apps (lo llama el BFF)
+#   8085  report  -> solo desde el SG de la EC2 de apps (lo llama el BFF)
+#   8080  Kafka UI -> solo tu IP (no tiene login)
+#   22    SSH     -> tu IP
+# 9093 (controller) NO se publica: es tráfico interno del contenedor.
+
+name: vidasalud-kafka
+
+x-backend: &backend
+  JAVA_TOOL_OPTIONS: -Xms32m -Xmx192m -XX:MaxMetaspaceSize=96m -XX:MaxDirectMemorySize=32m -XX:+UseSerialGC -XX:CICompilerCount=1 -XX:ActiveProcessorCount=1 -XX:TieredStopAtLevel=1 -XX:-UsePerfData -XX:+ExitOnOutOfMemoryError -Dspring.jmx.enabled=false -Djava.net.preferIPv4Stack=true
+  SERVER_TOMCAT_THREADS_MAX: "10"
+  SERVER_TOMCAT_THREADS_MIN_SPARE: "2"
+  SPRING_DATASOURCE_USERNAME: vidasalud
+  SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?define DB_PASSWORD en infra/kafka/.env}
+  SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "2"
+  SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: "1"
+  # Listener INTERNO: funciona aunque KAFKA_HOST esté mal.
+  KAFKA_BOOTSTRAP_SERVERS: kafka:19092
 
 services:
-  zookeeper:
-    image: confluentinc/cp-zookeeper:7.5.0
-    container_name: vidasalud-zookeeper
-    environment:
-      ZOOKEEPER_CLIENT_PORT: 2181
-      ZOOKEEPER_TICK_TIME: 2000
-
+  # ── Broker (KRaft: broker + controller en un solo nodo) ───
   kafka:
-    image: confluentinc/cp-kafka:7.5.0
+    image: apache/kafka:4.0.0
     container_name: vidasalud-kafka
-    depends_on:
-      - zookeeper
+    restart: unless-stopped
     ports:
       - "9092:9092"
     environment:
-      KAFKA_BROKER_ID: 1
-      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:19092,EXTERNAL://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      # Dos direcciones anunciadas:
+      #   INTERNAL -> contenedores de este compose (audit, report, kafka-ui)
+      #   EXTERNAL -> otras EC2: IP PRIVADA de esta instancia (no cambia al detener/iniciar,
+      #               a diferencia de la pública). Si el cliente recibe una dirección que no
+      #               alcanza, conecta al bootstrap pero falla al producir (timeout).
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,EXTERNAL://${KAFKA_HOST:?define KAFKA_HOST (IP privada de esta EC2) en infra/kafka/.env}:9092
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      # Un solo broker: no hay a quién replicar.
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Los topics se crean explícitamente (kafka-init): un typo no debe crear uno nuevo en silencio.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: "-Xmx768m -Xms768m"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      # Solo comprueba que el puerto responda (no lanza una JVM extra dentro del límite de 1 GB).
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/19092'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    mem_limit: 1g
+    networks: [vidasalud]
+
+  # ── Crea los topics una vez y termina ─────────────────────
+  # Topología del caso (3 particiones). Réplicas = KAFKA_REPLICATION (1 con un solo broker;
+  # 3 solo con un clúster de 3 brokers).
+  kafka-init:
+    image: apache/kafka:4.0.0
+    container_name: vidasalud-kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: "no"
+    environment:
+      KAFKA_REPLICATION: ${KAFKA_REPLICATION:-1}
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        T=/opt/kafka/bin/kafka-topics.sh
+        B=kafka:19092
+        R=$${KAFKA_REPLICATION}
+        # El puerto abre antes de que el broker esté listo para metadatos: reintenta.
+        until $$T --bootstrap-server $$B --list > /dev/null 2>&1; do echo "esperando broker..."; sleep 3; done
+        # Fuente de verdad de eventos de la atención (7 días)
+        $$T --bootstrap-server $$B --create --if-not-exists --topic appointments.events \
+            --partitions 3 --replication-factor $$R --config cleanup.policy=delete --config retention.ms=604800000
+        # Historial quién / qué / cuándo / desde dónde (30 días, compactado)
+        $$T --bootstrap-server $$B --create --if-not-exists --topic audit.timeline \
+            --partitions 3 --replication-factor $$R --config cleanup.policy=compact,delete --config retention.ms=2592000000
+        # Dead-letter de audit (14 días). Mismas particiones que el origen: el DLT conserva el nº de partición.
+        $$T --bootstrap-server $$B --create --if-not-exists --topic appointments.events.audit.DLT \
+            --partitions 3 --replication-factor $$R --config cleanup.policy=delete --config retention.ms=1209600000
+        $$T --bootstrap-server $$B --list
+    mem_limit: 512m   # el CLI de Kafka es una JVM (heap 256 MB por defecto)
+    networks: [vidasalud]
+
+  # ── Consola web (Kafka no trae UI propia) ─────────────────
+  kafka-ui:
+    image: ghcr.io/kafbat/kafka-ui:latest
+    container_name: vidasalud-kafka-ui
+    restart: unless-stopped
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: vidasalud
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
+      DYNAMIC_CONFIG_ENABLED: "false"
+      JAVA_OPTS: -Xms64m -Xmx256m
+    mem_limit: 400m
+    networks: [vidasalud]
+
+  # ── Base de datos de audit y report (una instancia, dos esquemas) ─
+  kafkadb:
+    image: mariadb:11
+    container_name: vidasalud-kafkadb
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?define DB_ROOT_PASSWORD en infra/kafka/.env}
+      MARIADB_DATABASE: audit
+      MARIADB_USER: vidasalud
+      MARIADB_PASSWORD: ${DB_PASSWORD:?define DB_PASSWORD en infra/kafka/.env}
+    command: >
+      --performance-schema=OFF
+      --innodb-buffer-pool-size=64M
+      --innodb-flush-log-at-trx-commit=2
+      --max-connections=50
+    volumes:
+      - kafkadb_data:/var/lib/mysql
+      # Crea el esquema "report" y da permisos (solo corre al inicializar el volumen).
+      - ./mariadb-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    mem_limit: 256m
+    networks: [vidasalud]
+
+  # ── Consumidor de auditoría (GET /api/audit/**) ───────────
+  audit:
+    build:
+      context: ../../ms-vidasalud-audit
+    container_name: ms-vidasalud-audit
+    restart: unless-stopped
+    depends_on:
+      kafkadb:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    ports:
+      - "8084:8084"
+    environment:
+      <<: *backend
+      SPRING_DATASOURCE_URL: jdbc:mariadb://kafkadb:3306/audit
+    mem_limit: 384m
+    networks: [vidasalud]
+
+  # ── Consumidor de reportería (GET /api/reports/**) ────────
+  report:
+    build:
+      context: ../../ms-vidasalud-report
+    container_name: ms-vidasalud-report
+    restart: unless-stopped
+    depends_on:
+      kafkadb:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    ports:
+      - "8085:8085"
+    environment:
+      <<: *backend
+      SPRING_DATASOURCE_URL: jdbc:mariadb://kafkadb:3306/report
+    mem_limit: 384m
+    networks: [vidasalud]
+
+networks:
+  vidasalud:
+    driver: bridge
+
+volumes:
+  kafka_data: {}
+  kafkadb_data: {}

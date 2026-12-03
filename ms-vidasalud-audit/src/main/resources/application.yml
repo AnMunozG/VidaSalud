@@ -5,21 +5,32 @@ spring:
   application:
     name: ms-vidasalud-audit
 
+  # ── MariaDB ────────────────────────────────────────────────
   datasource:
-    url: ${ORACLE_URL:jdbc:oracle:thin:@localhost:1521/XEPDB1}
-    username: ${ORACLE_USER:VIDASALUD_AUDIT}
-    password: ${ORACLE_PASSWORD:vidasalud}
-    driver-class-name: oracle.jdbc.OracleDriver
+    url: ${SPRING_DATASOURCE_URL:jdbc:mariadb://localhost:3306/audit}
+    username: ${SPRING_DATASOURCE_USERNAME:vidasalud}
+    password: ${SPRING_DATASOURCE_PASSWORD:vidasalud}
+    driver-class-name: org.mariadb.jdbc.Driver
 
   jpa:
-    hibernate:
-      ddl-auto: validate
+    open-in-view: false
     show-sql: false
+    hibernate:
+      # El esquema lo crea schema.sql (CREATE TABLE IF NOT EXISTS, idempotente).
+      ddl-auto: none
     properties:
       hibernate:
-        format_sql: true
+        # Instant se guarda siempre en UTC.
+        jdbc.time_zone: UTC
 
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+
+  # ── Kafka (consumidor) ─────────────────────────────────────
   kafka:
+    # En la EC2 de Kafka el compose lo apunta a kafka:19092 (listener interno).
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
       group-id: ${KAFKA_AUDIT_GROUP_ID:ms-vidasalud-audit-group}

@@ -38,6 +38,8 @@ import java.util.Set;
  * <ul>
  *   <li>{@code /api/catalogo/**}   -&gt; ms-vidasalud-catalogo (puerto 8081)</li>
  *   <li>{@code /api/atenciones/**} -&gt; ms-vidasalud-atenciones (puerto 8082)</li>
+ *   <li>{@code /api/audit/**}      -&gt; ms-vidasalud-audit (puerto 8084, EC2 de Kafka)</li>
+ *   <li>{@code /api/reports/**}    -&gt; ms-vidasalud-report (puerto 8085, EC2 de Kafka)</li>
  * </ul>
  *
  * <p>Seguridad: la validación del token (Azure AD) la hace la cadena de filtros
@@ -48,6 +50,8 @@ import java.util.Set;
  * <ul>
  *   <li>{@code /api/catalogo/**}   - GET: ADMIN/RECEPCIONISTA/PACIENTE · escrituras: ADMIN/RECEPCIONISTA</li>
  *   <li>{@code /api/atenciones/**} - GET/POST/PUT: ADMIN/RECEPCIONISTA/PACIENTE · DELETE: ADMIN</li>
+ *   <li>{@code /api/audit/**}      - solo lectura (GET): ADMIN/AUDITOR</li>
+ *   <li>{@code /api/reports/**}    - solo lectura (GET): ADMIN</li>
  * </ul>
  */
 @RestController
@@ -69,13 +73,19 @@ public class GatewayProxyController {
     private final RestTemplate restTemplate;
     private final String catalogoBaseUrl;
     private final String atencionesBaseUrl;
+    private final String auditBaseUrl;
+    private final String reportBaseUrl;
 
     public GatewayProxyController(RestTemplate restTemplate,
                                   @Value("${bff.catalogo.base-url}") String catalogoBaseUrl,
-                                  @Value("${bff.atenciones.base-url}") String atencionesBaseUrl) {
+                                  @Value("${bff.atenciones.base-url}") String atencionesBaseUrl,
+                                  @Value("${bff.audit.base-url}") String auditBaseUrl,
+                                  @Value("${bff.report.base-url}") String reportBaseUrl) {
         this.restTemplate = restTemplate;
         this.catalogoBaseUrl = catalogoBaseUrl;
         this.atencionesBaseUrl = atencionesBaseUrl;
+        this.auditBaseUrl = auditBaseUrl;
+        this.reportBaseUrl = reportBaseUrl;
     }
 
     /** Roles con acceso a la lectura del catálogo (lo consultan también los pacientes). */
@@ -119,6 +129,20 @@ public class GatewayProxyController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<byte[]> atencionesEliminar(HttpServletRequest request) {
         return reenviarConManejo(request, null, atencionesBaseUrl);
+    }
+
+    /** Timeline de auditoría (solo lectura). Corre en la EC2 de Kafka. */
+    @GetMapping("/api/audit/**")
+    @PreAuthorize("hasAnyRole('ADMIN', 'AUDITOR')")
+    public ResponseEntity<byte[]> auditoriaLeer(HttpServletRequest request) {
+        return reenviarConManejo(request, null, auditBaseUrl);
+    }
+
+    /** KPIs de reportería (solo lectura). Corre en la EC2 de Kafka. */
+    @GetMapping("/api/reports/**")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<byte[]> reportesLeer(HttpServletRequest request) {
+        return reenviarConManejo(request, null, reportBaseUrl);
     }
 
     private ResponseEntity<byte[]> reenviarConManejo(HttpServletRequest request, byte[] body, String baseUrl) {
