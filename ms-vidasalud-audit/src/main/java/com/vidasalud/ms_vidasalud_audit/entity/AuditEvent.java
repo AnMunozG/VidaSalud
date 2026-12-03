@@ -44,8 +44,7 @@ public class AuditEvent {
     @Column(name = "CENTER_ID")
     private Long centerId;
 
-    @Lob
-    @Column(name = "PAYLOAD_JSON", nullable = false)
+    @Column(name = "PAYLOAD_JSON", nullable = false, columnDefinition = "LONGTEXT")
     private String payloadJson;
 
     @Column(name = "CREATED_AT", nullable = false, updatable = false)

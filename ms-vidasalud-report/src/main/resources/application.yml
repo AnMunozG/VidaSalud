@@ -1,24 +1,37 @@
 server:
-  port: 8082
+  # 8082 lo usa ms-vidasalud-atenciones; report corre en otra EC2 pero se separa igual.
+  port: ${SERVER_PORT:8085}
 
 spring:
   application:
     name: ms-vidasalud-report
+
+  # ── MariaDB ────────────────────────────────────────────────
   datasource:
-    url: jdbc:oracle:thin:@localhost:1522/FREEPDB1
-    username: VIDASALUD_REPORT
-    password: vidasalud
-    driver-class-name: oracle.jdbc.OracleDriver
+    url: ${SPRING_DATASOURCE_URL:jdbc:mariadb://localhost:3306/report}
+    username: ${SPRING_DATASOURCE_USERNAME:vidasalud}
+    password: ${SPRING_DATASOURCE_PASSWORD:vidasalud}
+    driver-class-name: org.mariadb.jdbc.Driver
+
   jpa:
+    open-in-view: false
     hibernate:
-      ddl-auto: validate
+      # El esquema lo crea schema.sql (CREATE TABLE IF NOT EXISTS, idempotente).
+      ddl-auto: none
     properties:
       hibernate:
-        dialect: org.hibernate.dialect.OracleDialect
+        jdbc.time_zone: UTC
+
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+
+  # ── Kafka (consumidor) ─────────────────────────────────────
   kafka:
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
-      group-id: ms-vidasalud-report-group
+      group-id: ${KAFKA_REPORT_GROUP_ID:ms-vidasalud-report-group}
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer

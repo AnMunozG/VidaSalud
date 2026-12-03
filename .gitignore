@@ -1,6 +1,10 @@
 # Credenciales locales (nunca versionar)
 .env
 infra/notify/.env
+infra/kafka/.env
 
 # Logs
 *.log
+
+# Artefactos de build de Maven (hoy hay varios target/ versionados)
+**/target/

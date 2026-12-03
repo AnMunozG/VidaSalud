@@ -29,7 +29,8 @@ class GatewayProxyControllerTest {
         RestTemplate restTemplate = new RestTemplate();
         restTemplate.setErrorHandler(response -> false);
         server = MockRestServiceServer.bindTo(restTemplate).build();
-        controller = new GatewayProxyController(restTemplate, "http://localhost:8081", "http://localhost:8082");
+        controller = new GatewayProxyController(restTemplate, "http://localhost:8081", "http://localhost:8082",
+                "http://localhost:8084", "http://localhost:8085");
     }
 
     @Test

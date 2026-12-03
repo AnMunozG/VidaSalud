@@ -42,6 +42,11 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-amqp</artifactId>
 		</dependency>
+		<!-- Productor Kafka: publica los hechos de la atención en appointments.events. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-kafka</artifactId>
+		</dependency>
 		<!-- Generación del comprobante PDF de la atención (flujo record). -->
 		<dependency>
 			<groupId>org.apache.pdfbox</groupId>
