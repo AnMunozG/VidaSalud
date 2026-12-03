@@ -1,14 +1,14 @@
 package com.vidasalud.ms_vidasalud_atenciones.service;
 
-import com.vidasalud.ms_vidasalud_atenciones.config.RabbitMQConfig;
 import com.vidasalud.ms_vidasalud_atenciones.dto.EventEnvelope;
+import com.vidasalud.ms_vidasalud_atenciones.dto.NotificacionPayload;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -33,31 +33,40 @@ public class NotificationPublisher {
 
     private final RabbitTemplate rabbitTemplate;
 
-    public void publicarAdmision(String tipoEvento, Map<String, Object> payload) {
-        publicar(RabbitMQConfig.ROUTING_KEY_ADMISSION_DIRECT, tipoEvento, payload);
+    @Value("${app.rabbitmq.exchange.direct}")
+    private String exchangeDirect;
+
+    @Value("${app.rabbitmq.routing-key.admission}")
+    private String routingKeyAdmission;
+
+    @Value("${app.rabbitmq.routing-key.email}")
+    private String routingKeyEmail;
+
+    @Value("${app.rabbitmq.routing-key.record}")
+    private String routingKeyRecord;
+
+    public void publicarAdmision(String tipoEvento, NotificacionPayload payload) {
+        publicar(routingKeyAdmission, tipoEvento, payload);
     }
 
-    public void publicarEmail(String tipoEvento, Map<String, Object> payload) {
-        publicar(RabbitMQConfig.ROUTING_KEY_EMAIL_DIRECT, tipoEvento, payload);
+    public void publicarEmail(String tipoEvento, NotificacionPayload payload) {
+        publicar(routingKeyEmail, tipoEvento, payload);
     }
 
-    public void publicarRecord(String tipoEvento, Map<String, Object> payload) {
-        publicar(RabbitMQConfig.ROUTING_KEY_RECORD_DIRECT, tipoEvento, payload);
+    public void publicarRecord(String tipoEvento, NotificacionPayload payload) {
+        publicar(routingKeyRecord, tipoEvento, payload);
     }
 
-    private void publicar(String routingKey, String tipoEvento, Map<String, Object> payload) {
+    private void publicar(String routingKey, String tipoEvento, NotificacionPayload payload) {
         try {
             EventEnvelope evento = new EventEnvelope(
                     UUID.randomUUID().toString(), tipoEvento, payload);
-            rabbitTemplate.convertAndSend(
-                    RabbitMQConfig.EXCHANGE_DIRECT,
-                    routingKey,
-                    evento);
+            rabbitTemplate.convertAndSend(exchangeDirect, routingKey, evento);
             log.info("Evento {} publicado en {} con routing key {}",
-                    tipoEvento, RabbitMQConfig.EXCHANGE_DIRECT, routingKey);
+                    tipoEvento, exchangeDirect, routingKey);
         } catch (AmqpException e) {
             log.warn("No se pudo publicar el evento {} en {} con routing key {}: {}",
-                    tipoEvento, RabbitMQConfig.EXCHANGE_DIRECT, routingKey, e.getMessage());
+                    tipoEvento, exchangeDirect, routingKey, e.getMessage());
         }
     }
 }

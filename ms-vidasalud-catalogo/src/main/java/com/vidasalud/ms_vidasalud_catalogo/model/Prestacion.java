@@ -1,4 +1,4 @@
-package com.vidasalud.catalogo.model;
+package com.vidasalud.ms_vidasalud_catalogo.model;
 
 import jakarta.persistence.*;
 import lombok.Data;

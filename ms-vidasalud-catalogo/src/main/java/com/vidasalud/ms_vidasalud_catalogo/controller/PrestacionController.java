@@ -1,7 +1,7 @@
-package com.vidasalud.catalogo.controller;
+package com.vidasalud.ms_vidasalud_catalogo.controller;
 
-import com.vidasalud.catalogo.model.Prestacion;
-import com.vidasalud.catalogo.service.PrestacionService;
+import com.vidasalud.ms_vidasalud_catalogo.model.Prestacion;
+import com.vidasalud.ms_vidasalud_catalogo.service.PrestacionService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

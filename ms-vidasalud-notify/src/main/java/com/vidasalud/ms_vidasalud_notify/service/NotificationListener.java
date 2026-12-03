@@ -1,8 +1,10 @@
 package com.vidasalud.ms_vidasalud_notify.service;
 
 import com.rabbitmq.client.Channel;
-import com.vidasalud.ms_vidasalud_notify.config.RabbitMQConfig;
 import com.vidasalud.ms_vidasalud_notify.dto.EventEnvelope;
+import com.vidasalud.ms_vidasalud_notify.exception.NotificacionNoRecuperableException;
+import com.vidasalud.ms_vidasalud_notify.exception.NotificacionReintentableException;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -15,50 +17,68 @@ import java.io.IOException;
 /**
  * Consumidores de los tres flujos de notificación.
  *
- * <p>El acuse es manual: si el evento se procesa correctamente se hace
- * {@code basicAck}; si falla se hace {@code basicNack(requeue = false)} para
- * que RabbitMQ lo enrute a la DLQ correspondiente y no se reprocese en bucle.</p>
+ * <p>El acuse es manual y depende del tipo de error:</p>
+ * <ul>
+ *   <li>{@link NotificacionNoRecuperableException}: datos inválidos o flujo
+ *       desconocido; se hace {@code basicNack(requeue = false)} para que
+ *       RabbitMQ lo enrute a la DLQ.</li>
+ *   <li>{@link NotificacionReintentableException} o cualquier fallo
+ *       inesperado: se hace {@code basicNack(requeue = true)} para reintentar
+ *       la entrega.</li>
+ * </ul>
  */
 @Service
+@RequiredArgsConstructor
 public class NotificationListener {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationListener.class);
 
-    @RabbitListener(queues = RabbitMQConfig.QUEUE_EMAIL)
+    private final NotificacionProcessor processor;
+
+    @RabbitListener(queues = "${app.rabbitmq.queue.email}")
     public void receiveEmail(EventEnvelope event, Channel channel,
                              @Header(AmqpHeaders.DELIVERY_TAG) long deliveryTag) throws IOException {
-        procesar("email", RabbitMQConfig.QUEUE_EMAIL, event, channel, deliveryTag);
+        procesar("email", event, channel, deliveryTag);
     }
 
-    @RabbitListener(queues = RabbitMQConfig.QUEUE_ADMISSION)
+    @RabbitListener(queues = "${app.rabbitmq.queue.admission}")
     public void receiveAdmission(EventEnvelope event, Channel channel,
                                  @Header(AmqpHeaders.DELIVERY_TAG) long deliveryTag) throws IOException {
-        procesar("admission", RabbitMQConfig.QUEUE_ADMISSION, event, channel, deliveryTag);
+        procesar("admission", event, channel, deliveryTag);
     }
 
-    @RabbitListener(queues = RabbitMQConfig.QUEUE_RECORD)
+    @RabbitListener(queues = "${app.rabbitmq.queue.record}")
     public void receiveRecord(EventEnvelope event, Channel channel,
                               @Header(AmqpHeaders.DELIVERY_TAG) long deliveryTag) throws IOException {
-        procesar("record", RabbitMQConfig.QUEUE_RECORD, event, channel, deliveryTag);
+        procesar("record", event, channel, deliveryTag);
     }
 
-    private void procesar(String flujo, String cola, EventEnvelope event,
+    private void procesar(String flujo, EventEnvelope event,
                           Channel channel, long deliveryTag) throws IOException {
         try {
-            log.info("--- NUEVA NOTIFICACIÓN RECIBIDA ({}) ---", flujo);
-            log.info("Cola: {}", cola);
-            log.info("ID del Evento: {}", event.getEventId());
-            log.info("Tipo: {}", event.getEventType());
-            log.info("Contenido: {}", event.getPayload());
-            log.info("------------------------------------");
-        } catch (Exception e) {
-            log.error("Error procesando el evento {} de {}: {}. Se envía a DLQ.",
-                    event != null ? event.getEventId() : "desconocido", cola, e.getMessage(), e);
+            processor.procesar(flujo, event);
+        } catch (NotificacionNoRecuperableException e) {
+            log.error("Error no recuperable del evento {} en {}: {}. Se envía a DLQ.",
+                    idEvento(event), flujo, e.getMessage(), e);
             channel.basicNack(deliveryTag, false, false);
+            return;
+        } catch (NotificacionReintentableException e) {
+            log.warn("Error recuperable del evento {} en {}: {}. Se reintenta.",
+                    idEvento(event), flujo, e.getMessage(), e);
+            channel.basicNack(deliveryTag, false, true);
+            return;
+        } catch (Exception e) {
+            log.warn("Error inesperado del evento {} en {}: {}. Se reintenta.",
+                    idEvento(event), flujo, e.getMessage(), e);
+            channel.basicNack(deliveryTag, false, true);
             return;
         }
 
         channel.basicAck(deliveryTag, false);
-        log.info("Evento {} de {} confirmado (ack)", event.getEventId(), cola);
+        log.info("Evento {} de {} confirmado (ack)", event.getEventId(), flujo);
+    }
+
+    private String idEvento(EventEnvelope event) {
+        return event != null ? event.getEventId() : "desconocido";
     }
 }

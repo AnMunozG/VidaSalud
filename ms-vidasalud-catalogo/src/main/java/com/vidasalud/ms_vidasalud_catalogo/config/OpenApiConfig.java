@@ -1,4 +1,4 @@
-package com.vidasalud.catalogo.config;
+package com.vidasalud.ms_vidasalud_catalogo.config;
 
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;

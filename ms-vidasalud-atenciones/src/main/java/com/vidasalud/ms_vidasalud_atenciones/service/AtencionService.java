@@ -1,13 +1,12 @@
 package com.vidasalud.ms_vidasalud_atenciones.service;
 
+import com.vidasalud.ms_vidasalud_atenciones.dto.NotificacionPayload;
 import com.vidasalud.ms_vidasalud_atenciones.model.Atencion;
 import com.vidasalud.ms_vidasalud_atenciones.repository.AtencionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -106,20 +105,19 @@ public class AtencionService {
     }
 
     private void notificar(String tipoEvento, Atencion atencion, FlujoNotificacion flujo) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("atencionId", atencion.getId());
-        payload.put("pacienteId", atencion.getPacienteId());
-        payload.put("pacienteNombre", atencion.getPacienteNombre());
-        payload.put("to", atencion.getPacienteEmail());
-        payload.put("prestacionId", atencion.getPrestacionId());
-        payload.put("fechaHora", atencion.getFechaHora() != null ? atencion.getFechaHora().toString() : null);
-        payload.put("estado", atencion.getEstado());
-        payload.put("centroId", atencion.getCentroId());
-        payload.put("subject", asunto(tipoEvento));
-        payload.put("body", cuerpo(tipoEvento, atencion));
-        if (flujo == FlujoNotificacion.RECORD) {
-            payload.put("documento", "RESUMEN_ATENCION");
-        }
+        NotificacionPayload payload = NotificacionPayload.builder()
+                .atencionId(atencion.getId())
+                .pacienteId(atencion.getPacienteId())
+                .pacienteNombre(atencion.getPacienteNombre())
+                .to(atencion.getPacienteEmail())
+                .prestacionId(atencion.getPrestacionId())
+                .fechaHora(atencion.getFechaHora() != null ? atencion.getFechaHora().toString() : null)
+                .estado(atencion.getEstado())
+                .centroId(atencion.getCentroId())
+                .subject(asunto(tipoEvento))
+                .body(cuerpo(tipoEvento, atencion))
+                .documento(flujo == FlujoNotificacion.RECORD ? "RESUMEN_ATENCION" : null)
+                .build();
 
         switch (flujo) {
             case ADMISSION -> notificationPublisher.publicarAdmision(tipoEvento, payload);

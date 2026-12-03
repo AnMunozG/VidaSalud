@@ -1,7 +1,7 @@
-package com.vidasalud.catalogo.service;
+package com.vidasalud.ms_vidasalud_catalogo.service;
 
-import com.vidasalud.catalogo.model.Prestacion;
-import com.vidasalud.catalogo.repository.PrestacionRepository;
+import com.vidasalud.ms_vidasalud_catalogo.model.Prestacion;
+import com.vidasalud.ms_vidasalud_catalogo.repository.PrestacionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 

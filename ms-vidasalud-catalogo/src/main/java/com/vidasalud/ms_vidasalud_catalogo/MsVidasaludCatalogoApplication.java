@@ -1,4 +1,4 @@
-package com.vidasalud.catalogo;
+package com.vidasalud.ms_vidasalud_catalogo;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
