@@ -1,0 +1,38 @@
+server:
+  port: ${SERVER_PORT:8084}
+
+spring:
+  application:
+    name: ms-vidasalud-audit
+
+  datasource:
+    url: ${ORACLE_URL:jdbc:oracle:thin:@localhost:1521/XEPDB1}
+    username: ${ORACLE_USER:VIDASALUD_AUDIT}
+    password: ${ORACLE_PASSWORD:vidasalud}
+    driver-class-name: oracle.jdbc.OracleDriver
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${KAFKA_AUDIT_GROUP_ID:ms-vidasalud-audit-group}
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+
+app:
+  kafka:
+    topics:
+      appointments-events: ${KAFKA_TOPIC_APPOINTMENTS_EVENTS:appointments.events}
+      audit-timeline: ${KAFKA_TOPIC_AUDIT_TIMELINE:audit.timeline}
+      dlt: ${KAFKA_TOPIC_AUDIT_DLT:appointments.events.audit.DLT}
