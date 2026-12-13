@@ -8,6 +8,7 @@ import com.vidasalud.ms_vidasalud_audit.entity.AuditEvent;
 import com.vidasalud.ms_vidasalud_audit.repository.AuditEventRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +20,10 @@ import java.util.Map;
 public class AuditEventService {
 
     private static final Logger log = LoggerFactory.getLogger(AuditEventService.class);
+
+    /** Tope de eventos por consulta para no devolver respuestas sin límite. */
+    private static final int EVENTOS_POR_DEFECTO = 200;
+    private static final int EVENTOS_MAXIMO = 500;
 
     private final AuditEventRepository repository;
     private final ObjectMapper objectMapper;
@@ -119,9 +124,13 @@ public class AuditEventService {
             String actorUser,
             String eventType,
             Instant fromTs,
-            Instant toTs
+            Instant toTs,
+            Integer limit
     ) {
-        return repository.searchEvents(actorUser, eventType, fromTs, toTs)
+        int tamano = limit == null
+                ? EVENTOS_POR_DEFECTO
+                : Math.max(1, Math.min(limit, EVENTOS_MAXIMO));
+        return repository.searchEvents(actorUser, eventType, fromTs, toTs, PageRequest.of(0, tamano))
                 .stream()
                 .map(this::toResponseDto)
                 .toList();

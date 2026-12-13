@@ -14,8 +14,11 @@ export default function Audit() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [filtros, setFiltros] = useState(FILTROS_VACIOS);
+  // Filtros "aplicados": la consulta se dispara al pulsar Aplicar (o Limpiar),
+  // no en cada tecla. Escribir en el buscador ya no golpea el servicio de auditoría.
+  const [aplicados, setAplicados] = useState(FILTROS_VACIOS);
 
-  const cargar = useCallback(async (f = filtros) => {
+  const cargar = useCallback(async (f) => {
     setCargando(true);
     setError("");
     try {
@@ -32,10 +35,10 @@ export default function Audit() {
     } finally {
       setCargando(false);
     }
-  }, [filtros]);
+  }, []);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial de datos
-  useEffect(() => { cargar(); }, [cargar]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial y al aplicar filtros
+  useEffect(() => { cargar(aplicados); }, [cargar, aplicados]);
 
   const exportarCSV = () => {
     const filas = [
@@ -61,7 +64,7 @@ export default function Audit() {
 
       <form
         className="bo-filter-bar"
-        onSubmit={(e) => { e.preventDefault(); cargar(); }}
+        onSubmit={(e) => { e.preventDefault(); setAplicados({ ...filtros }); }}
       >
         <CampoFiltro label="Usuario">
           <input
@@ -88,7 +91,7 @@ export default function Audit() {
         <button
           type="button"
           className="btn btn-sm btn-outline-secondary"
-          onClick={() => setFiltros(FILTROS_VACIOS)}
+          onClick={() => { setFiltros(FILTROS_VACIOS); setAplicados({ ...FILTROS_VACIOS }); }}
         >
           Limpiar
         </button>

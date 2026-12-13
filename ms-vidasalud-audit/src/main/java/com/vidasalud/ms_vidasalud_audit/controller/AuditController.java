@@ -31,8 +31,9 @@ public class AuditController {
             @RequestParam(required = false) String actorUser,
             @RequestParam(required = false) String eventType,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(required = false) Integer limit
     ) {
-        return ResponseEntity.ok(auditEventService.searchEvents(actorUser, eventType, from, to));
+        return ResponseEntity.ok(auditEventService.searchEvents(actorUser, eventType, from, to, limit));
     }
 }

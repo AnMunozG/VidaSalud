@@ -25,11 +25,22 @@ const parsePayload = (json) => {
   }
 };
 
+// El evento que publica ms-vidasalud-atenciones trae el detalle del cambio
+// (pacienteId, estadoAnterior, estadoActual, codigoBox...) dentro de `payload`,
+// mientras que el resto de campos va en la raíz. Los eventos ya guardados
+// antes de este formato pueden venir planos, así que se aceptan ambos.
+const detalleEvento = (json) => {
+  const envelope = parsePayload(json);
+  const anidado = envelope?.payload;
+  return anidado && typeof anidado === 'object' ? anidado : envelope;
+};
+
 const describir = (eventType, payload) => {
-  const paciente = payload?.pacienteId ? ` · paciente ${payload.pacienteId}` : '';
+  const paciente = payload?.pacienteId != null ? ` · paciente ${payload.pacienteId}` : '';
+  const box = payload?.codigoBox ? ` en ${payload.codigoBox}` : '';
   switch (eventType) {
     case 'ATENCION_CREADA':
-      return `Registró la atención (estado ${payload?.estadoActual || 'SOLICITADA'})${paciente}`;
+      return `Registró la atención (estado ${payload?.estadoActual || 'SOLICITADA'})${box}${paciente}`;
     case 'ATENCION_ESTADO_CAMBIADO':
       return `Cambió el estado de ${payload?.estadoAnterior || '—'} a ${payload?.estadoActual || '—'}${paciente}`;
     case 'ATENCION_ELIMINADA':
@@ -41,7 +52,7 @@ const describir = (eventType, payload) => {
 
 const aEventoUI = (evento) => {
   const { fecha, hora } = fechaHoraLocal(evento.eventTimestamp || evento.createdAt);
-  const payload = parsePayload(evento.payloadJson);
+  const payload = detalleEvento(evento.payloadJson);
   return {
     id: evento.id ?? evento.eventId,
     fecha,

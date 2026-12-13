@@ -115,8 +115,9 @@ services:
       KAFKA_CLUSTERS_0_NAME: vidasalud
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
       DYNAMIC_CONFIG_ENABLED: "false"
-      JAVA_OPTS: -Xms64m -Xmx256m
-    mem_limit: 400m
+      # Heap contenido: la EC2 de Kafka es pequeña y ahora auditoría necesita más margen.
+      JAVA_OPTS: -Xms32m -Xmx160m
+    mem_limit: 320m
     networks: [vidasalud]
 
   # ── Base de datos de audit y report (una instancia, dos esquemas) ─
@@ -162,8 +163,11 @@ services:
       - "8084:8084"
     environment:
       <<: *backend
+      # Auditoría carga JPA + Hibernate + Kafka: 96 MB de metaspace se agotaba
+      # (OutOfMemoryError: Metaspace -> reinicio -> 502 en el BFF). Se sube a 160 MB.
+      JAVA_TOOL_OPTIONS: -Xms32m -Xmx192m -XX:MaxMetaspaceSize=160m -XX:MaxDirectMemorySize=32m -XX:+UseSerialGC -XX:CICompilerCount=1 -XX:ActiveProcessorCount=1 -XX:TieredStopAtLevel=1 -XX:-UsePerfData -XX:+ExitOnOutOfMemoryError -Dspring.jmx.enabled=false -Djava.net.preferIPv4Stack=true
       SPRING_DATASOURCE_URL: jdbc:mariadb://kafkadb:3306/audit
-    mem_limit: 384m
+    mem_limit: 512m
     networks: [vidasalud]
 
   # ── Consumidor de reportería (GET /api/reports/**) ────────

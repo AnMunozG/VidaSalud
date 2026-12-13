@@ -1,6 +1,7 @@
 package com.vidasalud.ms_vidasalud_audit.repository;
 
 import com.vidasalud.ms_vidasalud_audit.entity.AuditEvent;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -27,6 +28,7 @@ public interface AuditEventRepository extends JpaRepository<AuditEvent, Long> {
             @Param("actorUser") String actorUser,
             @Param("eventType") String eventType,
             @Param("fromTs") Instant fromTs,
-            @Param("toTs") Instant toTs
+            @Param("toTs") Instant toTs,
+            Pageable pageable
     );
 }
