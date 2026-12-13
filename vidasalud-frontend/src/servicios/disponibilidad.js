@@ -91,13 +91,16 @@ const seSolapan = (inicioA, duracionA, inicioB, duracionB) =>
 /**
  * Calcula la disponibilidad real de una fecha.
  *
+ * <p>Una atención bloquea el cupo de un box cuando está en un estado que
+ * reserva horario (CONFIRMADA o superior) y se solapa con el slot. El mismo
+ * paciente puede reservar en otro box a la misma hora: el conflicto es por box.</p>
+ *
  * @param {object} opciones
  * @param {string} opciones.fecha           yyyy-mm-dd
  * @param {number} opciones.duracionMin     duración de la prestación
  * @param {Array}  opciones.boxes           boxes del centro (objetos con codigo/id/activo)
  * @param {Array}  opciones.atenciones      atenciones crudas del backend
  * @param {string} [opciones.codigoBox]     si se indica, evalúa solo ese box
- * @param {string} [opciones.pacienteId]    si se indica, bloquea choques del paciente
  */
 export function calcularDisponibilidad({
   fecha,
@@ -105,7 +108,6 @@ export function calcularDisponibilidad({
   boxes = [],
   atenciones = [],
   codigoBox = "",
-  pacienteId,
 }) {
   const duracion = Number(duracionMin) > 0 ? Number(duracionMin) : DURACION_DEFAULT;
   const { fecha: hoy, minutos: ahora } = ahoraSantiago();
@@ -121,12 +123,7 @@ export function calcularDisponibilidad({
       inicio: horaAMinutos(horaDeAtencion(a)),
       duracion: duracionDeAtencion(a),
       codigoBox: a.codigoBox,
-      pacienteId: a.pacienteId,
     }));
-
-  const ocupadasPaciente = pacienteId
-    ? ocupadas.filter((a) => String(a.pacienteId) === String(pacienteId))
-    : [];
 
   return generarSlots(fecha, duracion).map((slot) => {
     const pasado = fecha < hoy || (fecha === hoy && slot.inicio < ahora);
@@ -135,9 +132,6 @@ export function calcularDisponibilidad({
     }
     if (candidatos.length === 0) {
       return { ...slot, estado: "sin_box", box: null, libres: 0, capacidad: 0 };
-    }
-    if (ocupadasPaciente.some((a) => seSolapan(slot.inicio, duracion, a.inicio, a.duracion))) {
-      return { ...slot, estado: "ocupado", box: null, libres: 0, capacidad: candidatos.length };
     }
 
     let boxLibre = null;

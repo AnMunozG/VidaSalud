@@ -283,12 +283,8 @@ function CrearAtencionModal({ show, onClose, onCreada }) {
     [boxes, form.centroId],
   );
 
-  // Identificador de paciente usado por el backend para detectar choques.
-  const pacienteIdSlots = esPaciente
-    ? user.id
-    : (form.pacienteEmail.trim() ? `pac-${form.pacienteEmail.trim().split("@")[0]}` : undefined);
-
-  // Carga la disponibilidad real cada vez que cambia centro/prestación/box/fecha.
+  // El bloqueo de cupo es por box: el mismo paciente puede reservar en otro
+  // box a la misma hora. No se envía pacienteId al calcular la disponibilidad.
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!form.centroId || !form.prestacionId || !form.fecha) {
@@ -302,12 +298,11 @@ function CrearAtencionModal({ show, onClose, onCreada }) {
         centroId: form.centroId,
         prestacionId: form.prestacionId,
         codigoBox: form.codigoBox,
-        pacienteId: pacienteIdSlots,
       })
       .then((data) => setSlots(Array.isArray(data) ? data : []))
       .catch(() => setSlots([]))
       .finally(() => setCargandoSlots(false));
-  }, [form.centroId, form.prestacionId, form.codigoBox, form.fecha, pacienteIdSlots]);
+  }, [form.centroId, form.prestacionId, form.codigoBox, form.fecha]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const set = (k, v) => {

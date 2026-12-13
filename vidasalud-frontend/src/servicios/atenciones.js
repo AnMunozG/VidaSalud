@@ -172,7 +172,6 @@ export const atencionesService = {
         boxes: boxesCentro,
         atenciones,
         codigoBox: params.codigoBox || '',
-        pacienteId: params.pacienteId,
       });
     }
     if (USE_MOCKS) {

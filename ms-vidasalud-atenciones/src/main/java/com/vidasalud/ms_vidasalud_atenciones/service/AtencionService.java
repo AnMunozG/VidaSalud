@@ -186,11 +186,18 @@ public class AtencionService {
     }
 
     /**
-     * Bloquea el horario si otra atención que reserva cupo se solapa en el mismo
-     * box o con el mismo paciente. La comparación usa la duración de cada
-     * atención, no solo la hora de inicio.
+     * Bloquea el horario si otra atención que reserva cupo se solapa en el
+     * mismo box. La comparación usa la duración de cada atención, no solo la
+     * hora de inicio. El mismo paciente puede reservar en otro box a la misma
+     * hora: el conflicto se evalúa por box.
      */
     private void validarConflictos(Atencion candidata, Long idExcluir) {
+        String boxCandidato = normalizarBox(candidata.getCodigoBox());
+        if (boxCandidato == null) {
+            // Sin box asignado no hay reserva de box que validar.
+            return;
+        }
+
         LocalDateTime inicio = candidata.getFechaHora();
         LocalDate dia = inicio.toLocalDate();
         List<Atencion> delDia = repository.findByFechaHoraBetween(
@@ -198,8 +205,6 @@ public class AtencionService {
                 dia.plusDays(1).atStartOfDay().minusNanos(1));
 
         int duracionCandidata = duracion(candidata);
-        String boxCandidato = normalizarBox(candidata.getCodigoBox());
-        String pacienteCandidato = candidata.getPacienteId();
 
         for (Atencion existente : delDia) {
             if (idExcluir != null && idExcluir.equals(existente.getId())) {
@@ -209,21 +214,14 @@ public class AtencionService {
                 continue;
             }
             String boxExistente = normalizarBox(existente.getCodigoBox());
-            boolean mismoBox = boxCandidato != null && boxCandidato.equalsIgnoreCase(boxExistente);
-            boolean mismoPaciente = pacienteCandidato != null
-                    && pacienteCandidato.equalsIgnoreCase(existente.getPacienteId());
-            if (!mismoBox && !mismoPaciente) {
+            if (!boxCandidato.equalsIgnoreCase(boxExistente)) {
                 continue;
             }
             if (!seSolapan(inicio, duracionCandidata, existente.getFechaHora(), duracion(existente))) {
                 continue;
             }
-            if (mismoBox) {
-                throw new ReglaNegocioException(HttpStatus.CONFLICT, "box_ocupado",
-                        "El box " + boxCandidato + " ya está ocupado en ese horario.");
-            }
-            throw new ReglaNegocioException(HttpStatus.CONFLICT, "paciente_ocupado",
-                    "El paciente ya tiene una atención reservada que se cruza con ese horario.");
+            throw new ReglaNegocioException(HttpStatus.CONFLICT, "box_ocupado",
+                    "El box " + boxCandidato + " ya está ocupado en ese horario.");
         }
     }
 
