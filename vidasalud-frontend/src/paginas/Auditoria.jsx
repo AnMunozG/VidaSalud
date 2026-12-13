@@ -3,7 +3,7 @@ import { EstadoContenido } from "../componentes/Estado";
 import BannerPagina from "../componentes/BannerPagina";
 import BoTable from "../componentes/BoTable";
 import CampoFiltro from "../componentes/CampoFiltro";
-import { auditoriaService, TIPOS_EVENTO_AUDIT, ROL_LABELS, formatearFecha } from "../api.js";
+import { auditoriaService, TIPOS_EVENTO_AUDIT, EVENTO_LABELS, ROL_LABELS, formatearFecha } from "../api.js";
 import { ESTILO_TIPO, BANNERS } from "../componentes/Datos.js";
 import { descargarCSV } from "../utilidades.js";
 
@@ -12,10 +12,15 @@ const FILTROS_VACIOS = { usuario: "", tipo: "Todos", desde: "", hasta: "" };
 export default function Audit() {
   const [eventos, setEventos] = useState([]);
   const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState("");
   const [filtros, setFiltros] = useState(FILTROS_VACIOS);
+  // Filtros "aplicados": la consulta se dispara al pulsar Aplicar (o Limpiar),
+  // no en cada tecla. Escribir en el buscador ya no golpea el servicio de auditoría.
+  const [aplicados, setAplicados] = useState(FILTROS_VACIOS);
 
-  const cargar = useCallback(async (f = filtros) => {
+  const cargar = useCallback(async (f) => {
     setCargando(true);
+    setError("");
     try {
       const data = await auditoriaService.getAll({
         usuario: f.usuario || undefined,
@@ -24,24 +29,27 @@ export default function Audit() {
         hasta: f.hasta || undefined,
       });
       setEventos(Array.isArray(data) ? data : []);
+    } catch {
+      setEventos([]);
+      setError("No se pudo consultar la auditoría. Revisa la conexión con el servicio.");
     } finally {
       setCargando(false);
     }
-  }, [filtros]);
+  }, []);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial de datos
-  useEffect(() => { cargar(); }, [cargar]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial y al aplicar filtros
+  useEffect(() => { cargar(aplicados); }, [cargar, aplicados]);
 
   const exportarCSV = () => {
     const filas = [
-      ["Fecha", "Hora", "Usuario", "Rol", "Tipo de evento", "Descripción", "Entidad", "ID"],
-      ...eventos.map((e) => [formatearFecha(e.fecha), e.hora, e.usuario, e.rol, e.tipo, e.descripcion, e.entidad, e.entidadId]),
+      ["Fecha", "Hora", "Usuario", "Rol", "Paciente", "Tipo de evento", "Descripción", "Entidad", "ID"],
+      ...eventos.map((e) => [formatearFecha(e.fecha), e.hora, e.usuario, e.rol, e.paciente, e.tipo, e.descripcion, e.entidad, e.entidadId]),
     ];
     descargarCSV(filas, "auditoria-vidasalud.csv");
   };
 
   return (
-    <div className="app-page app-page-narrow">
+    <div className="app-page">
       <BannerPagina banner={BANNERS.auditoria} />
       <div className="app-header">
         <h2><i className="bi bi-shield-lock-fill me-2 c-primary"></i>Auditoría de eventos</h2>
@@ -52,9 +60,11 @@ export default function Audit() {
         </div>
       </div>
 
+      {error && <div className="alert alert-danger small py-2">{error}</div>}
+
       <form
         className="bo-filter-bar"
-        onSubmit={(e) => { e.preventDefault(); cargar(); }}
+        onSubmit={(e) => { e.preventDefault(); setAplicados({ ...filtros }); }}
       >
         <CampoFiltro label="Usuario">
           <input
@@ -68,7 +78,7 @@ export default function Audit() {
         <CampoFiltro label="Tipo de evento">
           <select className="form-select form-select-sm w-auto" value={filtros.tipo} onChange={(e) => setFiltros({ ...filtros, tipo: e.target.value })}>
             <option value="Todos">Todos</option>
-            {TIPOS_EVENTO_AUDIT.map((t) => <option key={t} value={t}>{t}</option>)}
+            {TIPOS_EVENTO_AUDIT.map((t) => <option key={t} value={t}>{EVENTO_LABELS[t] || t}</option>)}
           </select>
         </CampoFiltro>
         <CampoFiltro label="Desde">
@@ -81,7 +91,7 @@ export default function Audit() {
         <button
           type="button"
           className="btn btn-sm btn-outline-secondary"
-          onClick={() => setFiltros(FILTROS_VACIOS)}
+          onClick={() => { setFiltros(FILTROS_VACIOS); setAplicados({ ...FILTROS_VACIOS }); }}
         >
           Limpiar
         </button>
@@ -94,12 +104,19 @@ export default function Audit() {
         icono="bi-shield-x"
         mensaje="No hay eventos que coincidan con los filtros."
       >
-        <BoTable columnas={["Fecha · Hora", "Usuario", "Rol", "Evento", "Entidad", "Descripción"]}>
+        <BoTable className="bo-table-compact" columnas={["Fecha · Hora", "Usuario", "Rol", "Paciente", "Evento", "Atención", "Descripción"]}>
             {eventos.map((e) => (
               <tr key={e.id}>
                 <td className="whitespace-nowrap">{formatearFecha(e.fecha)} · {e.hora}</td>
                 <td className="fw-medium">{e.usuario}</td>
                 <td><span className="badge bg-light text-dark">{ROL_LABELS[e.rol] || e.rol}</span></td>
+                <td className="whitespace-nowrap">
+                  {e.paciente ? (
+                    <span className="text-muted"><i className="bi bi-person me-1"></i>{e.paciente}</span>
+                  ) : (
+                    <span className="text-muted">—</span>
+                  )}
+                </td>
                 <td>
                   <span
                     className="bo-badge badge-dynamic"
@@ -110,10 +127,10 @@ export default function Audit() {
                     }}
                   >
                     <i className={`bi ${ESTILO_TIPO[e.tipo]?.icono || "bi-record-circle"}`}></i>
-                    {e.tipo}
+                    {EVENTO_LABELS[e.tipo] || e.tipo}
                   </span>
                 </td>
-                <td>{e.entidad}{e.entidadId && e.entidadId !== "—" ? ` · ${e.entidadId}` : ""}</td>
+                <td className="whitespace-nowrap">{e.entidadId || "—"}</td>
                 <td>{e.descripcion}</td>
               </tr>
             ))}

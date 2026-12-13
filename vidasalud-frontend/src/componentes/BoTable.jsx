@@ -1,6 +1,6 @@
-export default function BoTable({ columnas, children }) {
+export default function BoTable({ columnas, children, className = "" }) {
   return (
-    <div className="bo-table-wrapper">
+    <div className={`bo-table-wrapper ${className}`.trim()}>
       <table className="bo-table">
         <thead>
           <tr>

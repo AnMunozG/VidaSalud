@@ -21,6 +21,7 @@ export {
   ESTADO_COLORS,
   TRANSICIONES_ESTADO,
   TIPOS_EVENTO_AUDIT,
+  EVENTO_LABELS,
   CHART_COLORS,
   getEstadosDisponibles,
   formatearFecha,

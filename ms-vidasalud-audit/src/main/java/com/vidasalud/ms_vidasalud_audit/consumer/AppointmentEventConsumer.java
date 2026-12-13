@@ -30,18 +30,25 @@ public class AppointmentEventConsumer {
             groupId = "${spring.kafka.consumer.group-id}"
     )
     public void onMessage(
-            @Payload String message,
+            @Payload(required = false) String message,
             @Header(name = KafkaHeaders.RECEIVED_TOPIC, required = false) String topic,
+            @Header(name = KafkaHeaders.RECEIVED_PARTITION, required = false) Integer partition,
             @Header(name = KafkaHeaders.OFFSET, required = false) Long offset
     ) {
-        log.debug("Mensaje recibido en Kafka. topic={}, offset={}", topic, offset);
+        log.debug("Mensaje recibido en Kafka. topic={}, partition={}, offset={}", topic, partition, offset);
 
         if (message == null || message.isBlank()) {
-            throw new IllegalArgumentException("Mensaje vacio recibido en Kafka");
+            // Mensaje vacio/tombstone: no es recuperable con reintentos; se omite para no bloquear el consumo.
+            log.warn("Mensaje vacio recibido en Kafka; se omite. topic={}, partition={}, offset={}", topic, partition, offset);
+            return;
         }
 
         try {
             AppointmentAuditEventDto eventDto = objectMapper.readValue(message, AppointmentAuditEventDto.class);
+            if (eventDto == null) {
+                log.warn("Evento de auditoria nulo tras deserializar; se omite. topic={}, partition={}, offset={}", topic, partition, offset);
+                return;
+            }
             auditEventService.recordEvent(eventDto, message);
         } catch (JsonProcessingException ex) {
             throw new IllegalArgumentException("JSON invalido en evento de auditoria: " + message, ex);
