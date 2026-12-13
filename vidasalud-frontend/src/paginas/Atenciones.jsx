@@ -6,10 +6,12 @@ import Modal from "../componentes/Modal";
 import ModalFormulario from "../componentes/ModalFormulario";
 import BannerPagina from "../componentes/BannerPagina";
 import BoTable from "../componentes/BoTable";
-import { atencionesService, catalogoService, ESTADOS_ATENCION, formatearFecha, formatearFechaHora } from "../api.js";
-import { hoyISO } from "../constants.js";
+import { atencionesService, catalogoService, ESTADOS_ATENCION, formatearFecha, formatearFechaHora, getEstadosDisponibles } from "../api.js";
+import { hoySantiagoISO } from "../servicios/disponibilidad.js";
 import { BANNERS } from "../componentes/Datos.js";
 import { encontrarPorId, descargarBlob } from "../utilidades.js";
+
+const mensajeDeError = (err, porDefecto) => err?.response?.data?.mensaje || porDefecto;
 
 export default function Appointments() {
   const { user } = useAuth();
@@ -51,8 +53,8 @@ export default function Appointments() {
     try {
       await atencionesService.changeEstado(cita.id, estado, user);
       await cargar();
-    } catch {
-      setError("No se pudo actualizar el estado.");
+    } catch (err) {
+      setError(mensajeDeError(err, "No se pudo actualizar el estado."));
     } finally {
       setCambiandoEstado(null);
     }
@@ -64,8 +66,8 @@ export default function Appointments() {
     try {
       await atencionesService.changeEstado(cancelacionCita.id, "Cancelada", user);
       await cargar();
-    } catch {
-      setError("No se pudo actualizar el estado.");
+    } catch (err) {
+      setError(mensajeDeError(err, "No se pudo actualizar el estado."));
     } finally {
       setCambiandoEstado(null);
       setCancelacionCita(null);
@@ -141,23 +143,20 @@ export default function Appointments() {
           </button>
         }
       >
-        <BoTable columnas={["Cod.", "Paciente", "Prestación", "Centro", "Box", "Fecha · Hora", "Solicitó", "Estado", { texto: "Acciones", clase: "bo-actions-th" }]}>
+        <BoTable columnas={["Cod.", "Paciente", "Prestación", "Centro", "Box", "Fecha · Hora", "Estado", { texto: "Acciones", clase: "bo-actions-th" }]}>
           {citas.map((c) => {
               const esPersonal = user.rol !== "paciente";
-              const disponibles = esPersonal
-                ? ESTADOS_ATENCION.filter((s) => s !== c.estado)
-                : ["Cancelada"];
+              const disponibles = getEstadosDisponibles(c.estado, user.rol);
               const estadoTerminal = c.estado === "Cancelada" || c.estado === "Cerrada";
-              const puedeImprimir = user.rol !== "paciente" && c.estado !== "Solicitada" && c.estado !== "Cancelada";
+              const puedeImprimir = esPersonal && c.estado !== "Solicitada" && c.estado !== "Cancelada";
               return (
                 <tr key={c.id}>
                   <td><span className="bo-id">{c.codigo}</span></td>
                   <td className="fw-medium">{c.pacienteNombre}</td>
                   <td>{c.prestacion}</td>
                   <td>{c.centroNombre}</td>
-                  <td>{c.boxNombre}</td>
+                  <td>{c.boxCodigo || c.boxNombre}</td>
                   <td>{formatearFechaHora(c.fecha, c.hora)}</td>
-                  <td className="text-capitalize">{c.solicitadoPor === "paciente" ? "Paciente" : "Recepcionista"}</td>
                   <td><BadgeEstado estado={c.estado} /></td>
                   <td>
                     <div className="d-flex gap-1 justify-content-end align-items-center">
@@ -246,6 +245,7 @@ function CrearAtencionModal({ show, onClose, onCreada }) {
 
   const [centros, setCentros] = useState([]);
   const [prestaciones, setPrestaciones] = useState([]);
+  const [boxes, setBoxes] = useState([]);
   const [slots, setSlots] = useState([]);
   const [cargandoSlots, setCargandoSlots] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -254,10 +254,11 @@ function CrearAtencionModal({ show, onClose, onCreada }) {
   const [form, setForm] = useState(() => ({
     centroId: "",
     prestacionId: "",
-    fecha: hoyISO(),
+    codigoBox: "",
+    fecha: hoySantiagoISO(),
     hora: "",
     pacienteNombre: esPaciente ? user.nombre : "",
-    pacienteEmail: user.email || "",
+    pacienteEmail: esPaciente ? (user.email || "") : "",
     observaciones: "",
   }));
 
@@ -265,6 +266,7 @@ function CrearAtencionModal({ show, onClose, onCreada }) {
     if (!show) return;
     catalogoService.getCentros().then(setCentros);
     catalogoService.getPrestaciones().then(setPrestaciones);
+    catalogoService.getBoxes().then(setBoxes);
   }, [show]);
 
   const centroSeleccionado = encontrarPorId(centros, form.centroId);
@@ -276,7 +278,17 @@ function CrearAtencionModal({ show, onClose, onCreada }) {
     return prestaciones.filter((p) => p.categoria !== "dental");
   }, [prestaciones, centroSeleccionado]);
 
-  // Carga los cupos cada vez que cambian centro/prestación/fecha
+  const boxesDelCentro = useMemo(
+    () => boxes.filter((b) => b.activo !== false && (!form.centroId || Number(b.centroId) === Number(form.centroId))),
+    [boxes, form.centroId],
+  );
+
+  // Identificador de paciente usado por el backend para detectar choques.
+  const pacienteIdSlots = esPaciente
+    ? user.id
+    : (form.pacienteEmail.trim() ? `pac-${form.pacienteEmail.trim().split("@")[0]}` : undefined);
+
+  // Carga la disponibilidad real cada vez que cambia centro/prestación/box/fecha.
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!form.centroId || !form.prestacionId || !form.fecha) {
@@ -285,17 +297,31 @@ function CrearAtencionModal({ show, onClose, onCreada }) {
     }
     setCargandoSlots(true);
     atencionesService
-      .getSlots({ fecha: form.fecha, centroId: form.centroId, prestacionId: form.prestacionId })
+      .getSlots({
+        fecha: form.fecha,
+        centroId: form.centroId,
+        prestacionId: form.prestacionId,
+        codigoBox: form.codigoBox,
+        pacienteId: pacienteIdSlots,
+      })
       .then((data) => setSlots(Array.isArray(data) ? data : []))
       .catch(() => setSlots([]))
       .finally(() => setCargandoSlots(false));
-  }, [form.centroId, form.prestacionId, form.fecha]);
+  }, [form.centroId, form.prestacionId, form.codigoBox, form.fecha, pacienteIdSlots]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const set = (k, v) => {
-    const resetHora = k === "centroId" || k === "prestacionId";
-    setForm((f) => (resetHora ? { ...f, [k]: v, hora: "" } : { ...f, [k]: v }));
+    const resetHora = k === "centroId" || k === "prestacionId" || k === "codigoBox" || k === "fecha";
+    setForm((f) => {
+      const siguiente = resetHora ? { ...f, [k]: v, hora: "" } : { ...f, [k]: v };
+      // Al cambiar de centro, el box elegido deja de pertenecer a ese centro.
+      if (k === "centroId") siguiente.codigoBox = "";
+      return siguiente;
+    });
   };
+
+  const slotSeleccionado = slots.find((s) => s.hora === form.hora);
+  const boxAsignado = form.codigoBox || slotSeleccionado?.box || "";
 
   const validar = () => {
     if (!form.centroId) return "Selecciona un centro de la red.";
@@ -303,7 +329,7 @@ function CrearAtencionModal({ show, onClose, onCreada }) {
     if (!form.fecha) return "Selecciona una fecha.";
     if (!form.hora) return "Selecciona un cupo (hora) disponible.";
     if (!form.pacienteNombre.trim()) return "Ingresa el nombre del paciente.";
-    if (!form.pacienteEmail.trim()) return "Ingresa el email del paciente.";
+    if (!/\S+@\S+\.\S+/.test(form.pacienteEmail.trim())) return "Ingresa un email válido para el paciente.";
     return "";
   };
 
@@ -320,6 +346,8 @@ function CrearAtencionModal({ show, onClose, onCreada }) {
           prestacionId: Number(form.prestacionId),
           fecha: form.fecha,
           hora: form.hora,
+          duracionMin: prestacionSeleccionada?.duracionMin,
+          codigoBox: boxAsignado,
           pacienteNombre: form.pacienteNombre.trim(),
           pacienteEmail: form.pacienteEmail.trim(),
           observaciones: form.observaciones,
@@ -328,8 +356,8 @@ function CrearAtencionModal({ show, onClose, onCreada }) {
         user
       );
       onCreada();
-    } catch {
-      setError("No se pudo agendar la atención. Intenta nuevamente.");
+    } catch (err2) {
+      setError(mensajeDeError(err2, "No se pudo agendar la atención. Intenta nuevamente."));
     } finally {
       setGuardando(false);
     }
@@ -346,7 +374,7 @@ function CrearAtencionModal({ show, onClose, onCreada }) {
       onSubmit={guardar}
       error={error}
       guardando={guardando}
-      textoGuardar={esPaciente ? "Solicitar atención" : "Confirmar atención"}
+      textoGuardar={esPaciente ? "Solicitar atención" : "Registrar atención"}
       textoGuardando="Agendando…"
       icono="bi-calendar2-plus"
     >
@@ -371,7 +399,24 @@ function CrearAtencionModal({ show, onClose, onCreada }) {
           </div>
           <div className="col-md-6">
             <label className="form-label fw-semibold small">Fecha</label>
-            <input type="date" className="form-control" min={hoyISO()} value={form.fecha} onChange={(e) => set("fecha", e.target.value)} />
+            <input type="date" className="form-control" min={hoySantiagoISO()} value={form.fecha} onChange={(e) => set("fecha", e.target.value)} />
+          </div>
+          <div className="col-md-6">
+            <label className="form-label fw-semibold small">Box</label>
+            <select
+              className="form-select"
+              value={form.codigoBox}
+              onChange={(e) => set("codigoBox", e.target.value)}
+              disabled={!form.centroId}
+            >
+              <option value="">Automático (primer box libre)</option>
+              {boxesDelCentro.map((b) => (
+                <option key={b.id} value={b.codigo}>{b.codigo} · {b.nombre}</option>
+              ))}
+            </select>
+            {form.centroId && boxesDelCentro.length === 0 && (
+              <div className="form-text text-danger small">El centro no tiene boxes activos configurados.</div>
+            )}
           </div>
           <div className="col-md-6">
             <label className="form-label fw-semibold small">Paciente</label>
@@ -391,12 +436,14 @@ function CrearAtencionModal({ show, onClose, onCreada }) {
               className="form-control"
               placeholder="correo@paciente.cl"
               value={form.pacienteEmail}
-              readOnly
-              title={`Correo de la cuenta con la que iniciaste sesión (${user.email || "sín correo"})`}
+              onChange={(e) => set("pacienteEmail", e.target.value)}
+              readOnly={esPaciente}
             />
-            <div className="form-text small">Se completa con el correo de tu cuenta de sesión.</div>
+            <div className="form-text small">
+              {esPaciente ? "Se completa con el correo de tu cuenta de sesión." : "Correo de contacto del paciente."}
+            </div>
           </div>
-          <div className="col-md-6">
+          <div className="col-12">
             <label className="form-label fw-semibold small">Observaciones</label>
             <input type="text" className="form-control" placeholder="Opcional" value={form.observaciones} onChange={(e) => set("observaciones", e.target.value)} />
           </div>
@@ -413,7 +460,7 @@ function CrearAtencionModal({ show, onClose, onCreada }) {
             ) : disponibilidad.length === 0 ? (
               <div className="alert alert-warning small mb-0">
                 <i className="bi bi-exclamation-triangle-fill me-1"></i>
-                No hay cupos disponibles para esta fecha. Elige otra fecha o prestación.
+                No hay cupos disponibles para esta fecha. Elige otra fecha, box o prestación.
               </div>
             ) : (
               <div className="slot-grid">
@@ -424,9 +471,13 @@ function CrearAtencionModal({ show, onClose, onCreada }) {
                     className={`slot-chip${form.hora === s.hora ? " selected" : ""}`}
                     disabled={s.estado !== "disponible"}
                     onClick={() => set("hora", s.hora)}
+                    title={s.estado === "disponible" && s.box ? `Box sugerido: ${s.box}` : undefined}
                   >
                     {s.hora}
-                    {s.estado !== "disponible" && <small>Ocupado</small>}
+                    {s.estado === "disponible" && !form.codigoBox && s.box && <small>{s.box}</small>}
+                    {s.estado === "ocupado" && <small>Ocupado</small>}
+                    {s.estado === "pasado" && <small>No disponible</small>}
+                    {s.estado === "sin_box" && <small>Sin box</small>}
                   </button>
                 ))}
               </div>
@@ -437,16 +488,17 @@ function CrearAtencionModal({ show, onClose, onCreada }) {
         {form.hora && (
           <div className="alert mock-alert small mt-3 mb-0">
             <i className="bi bi-info-circle me-1"></i>
-            {esPaciente ? (
-              <>Al confirmar, tu solicitud quedará <strong>pendiente de confirmación</strong> y recibirás una notificación por email/push.</>
-            ) : (
-              <>La atención quedará <strong>confirmada</strong> de inmediato y se notificará al paciente.</>
-            )}
+            Al registrar, la atención quedará <strong>solicitada</strong> y reservará el box
+            <strong> {boxAsignado || "seleccionado"}</strong>.{" "}
+            {esPaciente
+              ? "Recibirás una notificación cuando sea confirmada."
+              : "Puedes confirmarla desde la lista de atenciones."}
           </div>
         )}
     </ModalFormulario>
   );
 }
+
 
 function TicketAdmision({ cita }) {
   return (

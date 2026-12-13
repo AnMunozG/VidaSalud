@@ -2,9 +2,9 @@ import api from './api';
 import * as mock from '../componentes/Datos.js';
 import { USE_MOCKS } from './api';
 
-// Prestaciones y centros se consumen siempre desde el microservicio de catálogo
-// (/api/catalogo/**), persistido en la DB. Solo boxes y cupos siguen usando los
-// mocks según VITE_USE_MOCKS mientras no exista su backend.
+// Prestaciones, centros y boxes se consumen desde el microservicio de catálogo
+// (/api/catalogo/**), persistido en la DB. Los cupos se calculan en el frontend
+// a partir de los boxes y atenciones reales (ver servicios/disponibilidad.js).
 const USA_API_CENTROS = import.meta.env.VITE_USE_API_CENTROS !== 'false';
 
 // Duración por defecto solo para prestaciones antiguas o sin dato persisido.
@@ -33,6 +33,15 @@ const aCentroUI = (c) => ({
   ciudad: c.ciudad || '',
   telefono: c.telefono || '',
   activa: c.activa !== false,
+});
+
+const aBoxUI = (b) => ({
+  id: b.id,
+  codigo: b.codigo || '',
+  nombre: b.nombre || '',
+  centroId: b.centroId ?? null,
+  tipo: b.tipo || 'atencion',
+  activo: b.activo !== false,
 });
 
 export const catalogoService = {
@@ -108,24 +117,16 @@ export const catalogoService = {
         })
         .then(aPrestacionUI)
     ),
-  getBoxes: () => {
-    if (USE_MOCKS) return mock.mockListBoxes();
-    return api.get('/boxes');
-  },
-  createBox: (data, actor) => {
-    if (USE_MOCKS) return mock.mockCreateBox(data, actor);
-    return api.post('/boxes', data);
-  },
-  updateBox: (id, data) => {
-    if (USE_MOCKS) return mock.mockUpdateBox(id, data);
-    return api.patch(`/boxes/${id}`, data);
-  },
-  getCupos: (params) => {
-    if (USE_MOCKS) return mock.mockListCupos(params);
-    return api.get('/cupos', { params });
-  },
-  generarCupos: (data, actor) => {
-    if (USE_MOCKS) return mock.mockGenerarCupos(data, actor);
-    return api.post('/cupos/generar', data);
-  },
+  getBoxes: () => api.get('/catalogo/boxes').then((lista) => (lista || []).map(aBoxUI)),
+  createBox: (data) =>
+    api
+      .post('/catalogo/boxes', {
+        codigo: data.codigo || '',
+        nombre: data.nombre,
+        centroId: Number(data.centroId),
+        tipo: data.tipo || 'atencion',
+        activo: data.activo !== false,
+      })
+      .then(aBoxUI),
+  updateBox: (id, data) => api.patch(`/catalogo/boxes/${id}`, data).then(aBoxUI),
 };

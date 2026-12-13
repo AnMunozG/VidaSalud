@@ -34,6 +34,9 @@ public class Atencion {
 
     private String codigoBox;
 
+    /** Duración reservada del box/prestación, en minutos. */
+    private Integer duracionMin;
+
     @Column(length = 200)
     private String pacienteNombre;
 

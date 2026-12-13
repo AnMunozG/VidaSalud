@@ -7,9 +7,10 @@ import BadgeBloqueado from "../componentes/BadgeBloqueado";
 import BannerPagina from "../componentes/BannerPagina";
 import BoTable from "../componentes/BoTable";
 import CampoFiltro from "../componentes/CampoFiltro";
-import { catalogoService } from "../api.js";
-import { CATEGORIAS, TABS, hoyISO, BANNERS } from "../componentes/Datos.js";
-import { encontrarPorId, mismoId } from "../utilidades.js";
+import { catalogoService, atencionesService } from "../api.js";
+import { CATEGORIAS, TABS, BANNERS } from "../componentes/Datos.js";
+import { hoySantiagoISO } from "../servicios/disponibilidad.js";
+import { encontrarPorId } from "../utilidades.js";
 
 export default function Catalog() {
   const { user } = useAuth();
@@ -284,7 +285,7 @@ function BoxesTab({ esAdmin }) {
   const [lista, setLista] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  const [form, setForm] = useState({ centroId: "", nombre: "", tipo: "atención" });
+  const [form, setForm] = useState({ centroId: "", nombre: "", tipo: "atencion" });
   const [error, setError] = useState("");
 
   const cargar = useCallback(() => {
@@ -332,7 +333,7 @@ function BoxesTab({ esAdmin }) {
         <BoTable columnas={["Código", "Nombre", "Centro", "Tipo", "Estado", ...(esAdmin ? [{ texto: "Acciones", clase: "bo-actions-th" }] : [])]}>
               {lista.map((b) => (
                 <tr key={b.id}>
-                  <td><span className="bo-id">{b.id}</span></td>
+                  <td><span className="bo-id">{b.codigo}</span></td>
                   <td className="fw-medium">{b.nombre}</td>
                   <td>{nombreCentro(b.centroId)}</td>
                   <td className="text-capitalize">{b.tipo}</td>
@@ -366,7 +367,7 @@ function BoxesTab({ esAdmin }) {
           <div className="mb-3">
             <label className="form-label fw-semibold small">Tipo</label>
             <select className="form-select" value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value })}>
-              <option value="atención">Atención</option>
+              <option value="atencion">Atención</option>
               <option value="dental">Dental</option>
               <option value="procedimiento">Procedimiento</option>
             </select>
@@ -378,86 +379,108 @@ function BoxesTab({ esAdmin }) {
 
 // ── Cupos ─────────────────────────────────────────────────
 function CuposTab() {
-  const { user } = useAuth();
   const [centros, setCentros] = useState([]);
   const [prestaciones, setPrestaciones] = useState([]);
   const [boxes, setBoxes] = useState([]);
-  const [form, setForm] = useState({ centroId: "", prestacionId: "", fecha: hoyISO(), boxId: "" });
+  const [form, setForm] = useState({ centroId: "", prestacionId: "", fecha: hoySantiagoISO(), codigoBox: "" });
   const [slots, setSlots] = useState(null);
   const [cargando, setCargando] = useState(false);
-  const [generando, setGenerando] = useState(false);
-  const [mensaje, setMensaje] = useState("");
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    Promise.all([catalogoService.getCentros(), catalogoService.getPrestaciones(), catalogoService.getBoxes()]).then(([ces, pres, bxs]) => {
-      setCentros(ces);
-      setPrestaciones(pres);
-      setBoxes(bxs);
-    });
+    Promise.all([catalogoService.getCentros(), catalogoService.getPrestaciones(), catalogoService.getBoxes()])
+      .then(([ces, pres, bxs]) => {
+        setCentros(ces);
+        setPrestaciones(pres);
+        setBoxes(bxs);
+      })
+      .catch(() => setError("No se pudo cargar el catálogo."));
   }, []);
 
-  const boxSel = encontrarPorId(boxes, form.boxId);
+  const boxesCentro = boxes.filter(
+    (b) => b.activo !== false && (!form.centroId || Number(b.centroId) === Number(form.centroId)),
+  );
+  const prestacionSel = encontrarPorId(prestaciones, form.prestacionId);
 
   const consultar = async (e) => {
     if (e) e.preventDefault();
     setSlots(null);
-    setMensaje("");
-    if (!form.centroId || !form.prestacionId) return;
+    setError("");
+    if (!form.centroId) { setError("Selecciona un centro para consultar la disponibilidad."); return; }
+    if (!form.prestacionId) { setError("Selecciona una prestación para consultar la disponibilidad."); return; }
     setCargando(true);
     try {
-      const data = await catalogoService.getCupos({ fecha: form.fecha, centroId: form.centroId, prestacionId: form.prestacionId });
+      const data = await atencionesService.getSlots({
+        fecha: form.fecha,
+        centroId: form.centroId,
+        prestacionId: form.prestacionId,
+        codigoBox: form.codigoBox,
+      });
       setSlots(Array.isArray(data) ? data : []);
-    } catch {
+    } catch (err) {
       setSlots([]);
+      setError(err?.response?.data?.mensaje || "No se pudo consultar la disponibilidad.");
     } finally {
       setCargando(false);
     }
   };
 
-  const generar = async () => {
-    if (!form.boxId) { setMensaje("Selecciona un box para generar los cupos."); return; }
-    setGenerando(true);
-    setMensaje("");
-    try {
-      await catalogoService.generarCupos({ fecha: form.fecha, prestacionId: form.prestacionId, boxId: form.boxId }, user);
-      setMensaje(`Cupos generados para ${boxSel?.nombre || form.boxId} el ${form.fecha}.`);
-      await consultar();
-    } finally {
-      setGenerando(false);
-    }
-  };
-
   const disponibles = slots ? slots.filter((s) => s.estado === "disponible").length : 0;
-  const ocupados = slots ? slots.length - disponibles : 0;
+  const ocupados = slots ? slots.filter((s) => s.estado === "ocupado").length : 0;
+  const pasados = slots ? slots.filter((s) => s.estado === "pasado").length : 0;
+  const sinBox = slots ? slots.filter((s) => s.estado === "sin_box").length : 0;
 
   return (
     <>
       <form onSubmit={consultar} className="bo-filter-bar">
         <CampoFiltro label="Centro">
-          <select className="form-select form-select-sm w-auto" value={form.centroId} onChange={(e) => setForm({ ...form, centroId: e.target.value, boxId: "" })}>
-            <option value="">Todos los centros…</option>
+          <select
+            className="form-select form-select-sm w-auto"
+            value={form.centroId}
+            onChange={(e) => { setForm({ ...form, centroId: e.target.value, codigoBox: "" }); setSlots(null); }}
+          >
+            <option value="">Selecciona un centro…</option>
             {centros.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
           </select>
         </CampoFiltro>
         <CampoFiltro label="Prestación">
-          <select className="form-select form-select-sm w-auto" value={form.prestacionId} onChange={(e) => setForm({ ...form, prestacionId: e.target.value })}>
+          <select
+            className="form-select form-select-sm w-auto"
+            value={form.prestacionId}
+            onChange={(e) => { setForm({ ...form, prestacionId: e.target.value }); setSlots(null); }}
+          >
             <option value="">Selecciona…</option>
             {prestaciones.filter((p) => p.activa).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
           </select>
         </CampoFiltro>
         <CampoFiltro label="Fecha">
-          <input type="date" className="form-control form-control-sm w-auto" min={hoyISO()} value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} />
+          <input
+            type="date"
+            className="form-control form-control-sm w-auto"
+            min={hoySantiagoISO()}
+            value={form.fecha}
+            onChange={(e) => { setForm({ ...form, fecha: e.target.value }); setSlots(null); }}
+          />
+        </CampoFiltro>
+        <CampoFiltro label="Box">
+          <select
+            className="form-select form-select-sm w-auto"
+            value={form.codigoBox}
+            onChange={(e) => { setForm({ ...form, codigoBox: e.target.value }); setSlots(null); }}
+            disabled={!form.centroId}
+          >
+            <option value="">Todos los boxes</option>
+            {boxesCentro.map((b) => <option key={b.id} value={b.codigo}>{b.codigo} · {b.nombre}</option>)}
+          </select>
         </CampoFiltro>
         <button type="submit" className="btn btn-sm btn-primary">
-          <i className="bi bi-search me-1"></i>Consultar cupos
+          <i className="bi bi-search me-1"></i>Consultar disponibilidad
         </button>
       </form>
 
-      {mensaje && !cargando && (
-        <div className="alert alert-success small py-2"><i className="bi bi-check-circle-fill me-1"></i>{mensaje}</div>
-      )}
+      {error && <div className="alert alert-danger small py-2"><i className="bi bi-exclamation-circle-fill me-1"></i>{error}</div>}
 
-      {cargando && <Cargando texto="Consultando cupos…" />}
+      {cargando && <Cargando texto="Consultando disponibilidad…" />}
 
       {slots && !cargando && (
         <div className="row g-3">
@@ -465,44 +488,36 @@ function CuposTab() {
             <div className="bo-chart-card">
               <h5 className="mb-3 c-heading">
                 <i className="bi bi-calendar-range-fill me-2 c-primary"></i>
-                Cupos {form.fecha} — <span className="text-capitalize">{encontrarPorId(prestaciones, form.prestacionId)?.nombre}</span>
+                Disponibilidad {form.fecha} — <span className="text-capitalize">{prestacionSel?.nombre}</span>
               </h5>
-              {slots.length === 0 ? (
-                <EstadoVacio icon="bi-calendar-x" mensaje="Sin cupos configurados para esta fecha y prestación.">
-                  {form.centroId && (
-                    <button className="btn btn-sm btn-outline-success mt-2" onClick={generar} disabled={generando}>
-                      <i className="bi bi-magic me-1"></i>{generando ? "Generando…" : "Generar cupos"}
-                    </button>
-                  )}
-                </EstadoVacio>
+
+              {form.centroId && boxesCentro.length === 0 ? (
+                <EstadoVacio icon="bi-door-closed" mensaje="El centro no tiene boxes activos configurados." />
+              ) : slots.length === 0 ? (
+                <EstadoVacio icon="bi-calendar-x" mensaje="Sin horarios para esta fecha y prestación." />
               ) : (
                 <>
                   <div className="slot-grid mb-3">
                     {slots.map((s) => (
-                      <div key={s.hora} className="slot-chip" style={s.estado === "ocupado" ? { cursor: "default" } : {}}>
+                      <div
+                        key={s.hora}
+                        className="slot-chip"
+                        style={s.estado !== "disponible" ? { cursor: "default", opacity: 0.7 } : {}}
+                      >
                         {s.hora}
-                        <small style={{ color: s.estado === "ocupado" ? "var(--danger)" : "var(--accent)" }}>
-                          {s.estado === "ocupado" ? "Ocupado" : "Disponible"}
+                        <small style={{ color: s.estado === "disponible" ? "var(--accent)" : "var(--danger)" }}>
+                          {s.estado === "disponible"
+                            ? (s.capacidad > 1 ? `${s.libres}/${s.capacidad} libres` : "Disponible")
+                            : s.estado === "pasado" ? "Hora pasada" : s.estado === "sin_box" ? "Sin box" : "Ocupado"}
                         </small>
                       </div>
                     ))}
                   </div>
-                  <div className="d-flex justify-content-between align-items-center">
-                    <small className="text-muted">
-                      <span className="badge bg-success">{disponibles} disponibles</span>{" "}
-                      <span className="badge bg-danger">{ocupados} ocupados</span>
-                    </small>
-                    <div className="d-flex gap-2 align-items-center">
-                      <select className="form-select form-select-sm w-auto" value={form.boxId} onChange={(e) => setForm({ ...form, boxId: e.target.value })}>
-                        <option value="">Box para generar…</option>
-                        {boxes.filter((b) => !form.centroId || mismoId(b.centroId, form.centroId)).map((b) => (
-                          <option key={b.id} value={b.id}>{b.nombre}</option>
-                        ))}
-                      </select>
-                      <button className="btn btn-sm btn-success" onClick={generar} disabled={generando}>
-                        <i className="bi bi-magic me-1"></i>{generando ? "Generando…" : "Generar cupos"}
-                      </button>
-                    </div>
+                  <div className="d-flex flex-wrap gap-2 align-items-center">
+                    <span className="badge bg-success">{disponibles} disponibles</span>
+                    <span className="badge bg-danger">{ocupados} ocupados</span>
+                    {pasados > 0 && <span className="badge bg-secondary">{pasados} horas pasadas</span>}
+                    {sinBox > 0 && <span className="badge bg-warning text-dark">{sinBox} sin box</span>}
                   </div>
                 </>
               )}
@@ -512,10 +527,11 @@ function CuposTab() {
             <div className="bo-chart-card h-100">
               <h5 className="mb-3 c-heading"><i className="bi bi-graph-up-arrow me-2 c-primary"></i>Resumen</h5>
               <div className="d-grid gap-2">
-                <div className="d-flex justify-content-between"><span className="c-muted">Cupos totales</span><strong>{slots.length}</strong></div>
-                <div className="d-flex justify-content-between"><span className="c-muted">Disponibles</span><strong className="text-success">{disponibles}</strong></div>
+                <div className="d-flex justify-content-between"><span className="c-muted">Horarios del día</span><strong>{slots.length}</strong></div>
+                <div className="d-flex justify-content-between"><span className="c-muted">Con cupo</span><strong className="text-success">{disponibles}</strong></div>
                 <div className="d-flex justify-content-between"><span className="c-muted">Ocupados</span><strong className="text-danger">{ocupados}</strong></div>
-                <div className="d-flex justify-content-between"><span className="c-muted">Ocupación</span><strong>{slots.length ? Math.round((ocupados / slots.length) * 100) : 0}%</strong></div>
+                <div className="d-flex justify-content-between"><span className="c-muted">Duración</span><strong>{prestacionSel?.duracionMin || 20} min</strong></div>
+                <div className="d-flex justify-content-between"><span className="c-muted">Boxes considerados</span><strong>{form.codigoBox ? 1 : boxesCentro.length}</strong></div>
               </div>
             </div>
           </div>
