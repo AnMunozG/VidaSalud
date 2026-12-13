@@ -42,8 +42,8 @@ export default function Audit() {
 
   const exportarCSV = () => {
     const filas = [
-      ["Fecha", "Hora", "Usuario", "Rol", "Tipo de evento", "Descripción", "Entidad", "ID"],
-      ...eventos.map((e) => [formatearFecha(e.fecha), e.hora, e.usuario, e.rol, e.tipo, e.descripcion, e.entidad, e.entidadId]),
+      ["Fecha", "Hora", "Usuario", "Rol", "Paciente", "Tipo de evento", "Descripción", "Entidad", "ID"],
+      ...eventos.map((e) => [formatearFecha(e.fecha), e.hora, e.usuario, e.rol, e.paciente, e.tipo, e.descripcion, e.entidad, e.entidadId]),
     ];
     descargarCSV(filas, "auditoria-vidasalud.csv");
   };
@@ -104,12 +104,19 @@ export default function Audit() {
         icono="bi-shield-x"
         mensaje="No hay eventos que coincidan con los filtros."
       >
-        <BoTable columnas={["Fecha · Hora", "Usuario", "Rol", "Evento", "Entidad", "Descripción"]}>
+        <BoTable columnas={["Fecha · Hora", "Usuario", "Rol", "Paciente", "Evento", "Entidad", "Descripción"]}>
             {eventos.map((e) => (
               <tr key={e.id}>
                 <td className="whitespace-nowrap">{formatearFecha(e.fecha)} · {e.hora}</td>
                 <td className="fw-medium">{e.usuario}</td>
                 <td><span className="badge bg-light text-dark">{ROL_LABELS[e.rol] || e.rol}</span></td>
+                <td className="whitespace-nowrap">
+                  {e.paciente ? (
+                    <span className="text-muted"><i className="bi bi-person me-1"></i>{e.paciente}</span>
+                  ) : (
+                    <span className="text-muted">—</span>
+                  )}
+                </td>
                 <td>
                   <span
                     className="bo-badge badge-dynamic"

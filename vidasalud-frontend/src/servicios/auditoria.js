@@ -36,17 +36,16 @@ const detalleEvento = (json) => {
 };
 
 const describir = (eventType, payload) => {
-  const paciente = payload?.pacienteId != null ? ` · paciente ${payload.pacienteId}` : '';
   const box = payload?.codigoBox ? ` en ${payload.codigoBox}` : '';
   switch (eventType) {
     case 'ATENCION_CREADA':
-      return `Registró la atención (estado ${payload?.estadoActual || 'SOLICITADA'})${box}${paciente}`;
+      return `Registró la atención (estado ${payload?.estadoActual || 'SOLICITADA'})${box}`;
     case 'ATENCION_ESTADO_CAMBIADO':
-      return `Cambió el estado de ${payload?.estadoAnterior || '—'} a ${payload?.estadoActual || '—'}${paciente}`;
+      return `Cambió el estado de ${payload?.estadoAnterior || '—'} a ${payload?.estadoActual || '—'}`;
     case 'ATENCION_ELIMINADA':
-      return `Eliminó la atención${paciente}`;
+      return 'Eliminó la atención';
     default:
-      return `Evento ${eventType || 'registrado'}${paciente}`;
+      return `Evento ${eventType || 'registrado'}`;
   }
 };
 
@@ -64,6 +63,7 @@ const aEventoUI = (evento) => {
     entidadId: evento.appointmentId != null
       ? `VSA-${String(evento.appointmentId).padStart(4, '0')}`
       : '—',
+    paciente: payload?.pacienteId != null ? String(payload.pacienteId) : '',
     descripcion: describir(evento.eventType, payload),
     origen: evento.origin || '',
     centroId: evento.centerId ?? null,
