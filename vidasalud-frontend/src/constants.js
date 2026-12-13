@@ -47,6 +47,14 @@ export const TIPOS_EVENTO_AUDIT = [
   "ATENCION_ELIMINADA",
 ];
 
+// Etiquetas legibles para la tabla/filtro de auditoría (el valor sigue siendo
+// el tipo crudo que espera el backend).
+export const EVENTO_LABELS = {
+  ATENCION_CREADA: "Atención creada",
+  ATENCION_ESTADO_CAMBIADO: "Estado cambiado",
+  ATENCION_ELIMINADA: "Atención eliminada",
+};
+
 export const CHART_COLORS = ["#0E7C86", "#4EC3C9", "#0A7E4C", "#E8A33D", "#2E86C1", "#9B59B6", "#DD4444"];
 
 export function getEstadosDisponibles(estado, rol) {

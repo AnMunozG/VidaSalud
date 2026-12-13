@@ -3,7 +3,7 @@ import { EstadoContenido } from "../componentes/Estado";
 import BannerPagina from "../componentes/BannerPagina";
 import BoTable from "../componentes/BoTable";
 import CampoFiltro from "../componentes/CampoFiltro";
-import { auditoriaService, TIPOS_EVENTO_AUDIT, ROL_LABELS, formatearFecha } from "../api.js";
+import { auditoriaService, TIPOS_EVENTO_AUDIT, EVENTO_LABELS, ROL_LABELS, formatearFecha } from "../api.js";
 import { ESTILO_TIPO, BANNERS } from "../componentes/Datos.js";
 import { descargarCSV } from "../utilidades.js";
 
@@ -49,7 +49,7 @@ export default function Audit() {
   };
 
   return (
-    <div className="app-page app-page-narrow">
+    <div className="app-page">
       <BannerPagina banner={BANNERS.auditoria} />
       <div className="app-header">
         <h2><i className="bi bi-shield-lock-fill me-2 c-primary"></i>Auditoría de eventos</h2>
@@ -78,7 +78,7 @@ export default function Audit() {
         <CampoFiltro label="Tipo de evento">
           <select className="form-select form-select-sm w-auto" value={filtros.tipo} onChange={(e) => setFiltros({ ...filtros, tipo: e.target.value })}>
             <option value="Todos">Todos</option>
-            {TIPOS_EVENTO_AUDIT.map((t) => <option key={t} value={t}>{t}</option>)}
+            {TIPOS_EVENTO_AUDIT.map((t) => <option key={t} value={t}>{EVENTO_LABELS[t] || t}</option>)}
           </select>
         </CampoFiltro>
         <CampoFiltro label="Desde">
@@ -104,7 +104,7 @@ export default function Audit() {
         icono="bi-shield-x"
         mensaje="No hay eventos que coincidan con los filtros."
       >
-        <BoTable columnas={["Fecha · Hora", "Usuario", "Rol", "Paciente", "Evento", "Entidad", "Descripción"]}>
+        <BoTable className="bo-table-compact" columnas={["Fecha · Hora", "Usuario", "Rol", "Paciente", "Evento", "Atención", "Descripción"]}>
             {eventos.map((e) => (
               <tr key={e.id}>
                 <td className="whitespace-nowrap">{formatearFecha(e.fecha)} · {e.hora}</td>
@@ -127,10 +127,10 @@ export default function Audit() {
                     }}
                   >
                     <i className={`bi ${ESTILO_TIPO[e.tipo]?.icono || "bi-record-circle"}`}></i>
-                    {e.tipo}
+                    {EVENTO_LABELS[e.tipo] || e.tipo}
                   </span>
                 </td>
-                <td>{e.entidad}{e.entidadId && e.entidadId !== "—" ? ` · ${e.entidadId}` : ""}</td>
+                <td className="whitespace-nowrap">{e.entidadId || "—"}</td>
                 <td>{e.descripcion}</td>
               </tr>
             ))}

@@ -306,6 +306,14 @@ a:hover { color: var(--primary-dark); }
 .bo-id { font-family: var(--mono); font-size: 0.82rem; color: var(--primary); background: rgba(14,124,134,0.1); padding: 0.15rem 0.5rem; border-radius: 6px; white-space: nowrap; }
 .bo-actions-th { text-align: right; }
 
+/* Variante compacta para tablas con muchas columnas (auditoría): menos aire
+   por celda y textos largos que envuelven, para no necesitar scroll horizontal. */
+.bo-table-compact .bo-table { font-size: 0.85rem; }
+.bo-table-compact .bo-table thead th { padding: 0.6rem 0.6rem; }
+.bo-table-compact .bo-table tbody td { padding: 0.55rem 0.6rem; }
+.bo-table-compact .bo-table th:last-child,
+.bo-table-compact .bo-table td:last-child { white-space: normal; }
+
 /* ── Badges de estado ───────────────────────────────────── */
 .bo-badge {
   display: inline-flex;
