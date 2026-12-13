@@ -12,10 +12,12 @@ const FILTROS_VACIOS = { usuario: "", tipo: "Todos", desde: "", hasta: "" };
 export default function Audit() {
   const [eventos, setEventos] = useState([]);
   const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState("");
   const [filtros, setFiltros] = useState(FILTROS_VACIOS);
 
   const cargar = useCallback(async (f = filtros) => {
     setCargando(true);
+    setError("");
     try {
       const data = await auditoriaService.getAll({
         usuario: f.usuario || undefined,
@@ -24,6 +26,9 @@ export default function Audit() {
         hasta: f.hasta || undefined,
       });
       setEventos(Array.isArray(data) ? data : []);
+    } catch {
+      setEventos([]);
+      setError("No se pudo consultar la auditoría. Revisa la conexión con el servicio.");
     } finally {
       setCargando(false);
     }
@@ -51,6 +56,8 @@ export default function Audit() {
           </button>
         </div>
       </div>
+
+      {error && <div className="alert alert-danger small py-2">{error}</div>}
 
       <form
         className="bo-filter-bar"

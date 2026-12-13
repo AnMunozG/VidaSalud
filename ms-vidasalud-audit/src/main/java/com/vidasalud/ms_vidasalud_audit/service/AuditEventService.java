@@ -22,10 +22,12 @@ public class AuditEventService {
 
     private final AuditEventRepository repository;
     private final ObjectMapper objectMapper;
+    private final AuditTimelinePublisher auditTimelinePublisher;
 
-    public AuditEventService(AuditEventRepository repository, ObjectMapper objectMapper) {
+    public AuditEventService(AuditEventRepository repository, ObjectMapper objectMapper, AuditTimelinePublisher auditTimelinePublisher) {
         this.repository = repository;
         this.objectMapper = objectMapper;
+        this.auditTimelinePublisher = auditTimelinePublisher;
     }
 
     @Transactional
@@ -96,9 +98,12 @@ public class AuditEventService {
         entity.setCenterId(centerId);
         entity.setPayloadJson(resolvePayloadJson(dto, rawJson));
 
-        repository.save(entity);
+        AuditEvent saved = repository.save(entity);
         log.info("Evento de auditoria registrado. eventId={}, appointmentId={}, eventType={}",
                 eventId, appointmentId, eventType);
+
+        // Publica la timeline normalizada para consumidores downstream (best-effort).
+        auditTimelinePublisher.publish(saved);
     }
 
     @Transactional(readOnly = true)

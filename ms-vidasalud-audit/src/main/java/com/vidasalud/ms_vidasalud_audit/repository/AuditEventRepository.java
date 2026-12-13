@@ -17,7 +17,7 @@ public interface AuditEventRepository extends JpaRepository<AuditEvent, Long> {
     @Query("""
             SELECT a
             FROM AuditEvent a
-            WHERE (:actorUser IS NULL OR :actorUser = '' OR a.actorUser = :actorUser)
+            WHERE (:actorUser IS NULL OR :actorUser = '' OR LOWER(a.actorUser) LIKE LOWER(CONCAT('%', :actorUser, '%')))
               AND (:eventType IS NULL OR :eventType = '' OR a.eventType = :eventType)
               AND (:fromTs IS NULL OR a.eventTimestamp >= :fromTs)
               AND (:toTs IS NULL OR a.eventTimestamp <= :toTs)

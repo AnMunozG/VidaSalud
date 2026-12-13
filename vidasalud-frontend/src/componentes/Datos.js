@@ -134,11 +134,15 @@ export const CATEGORIAS = ["medicina", "pediatría", "enfermería", "dental", "l
 
 export const TABS = [
   { id: "prestaciones", label: "Prestaciones", icon: "bi-clipboard2-pulse-fill" },
+  { id: "centros", label: "Centros", icon: "bi-hospital-fill" },
   { id: "boxes", label: "Boxes", icon: "bi-door-closed-fill" },
   { id: "cupos", label: "Cupos", icon: "bi-calendar-range-fill" },
 ];
 
 export const ESTILO_TIPO = {
+  ATENCION_CREADA: { icono: "bi-file-earmark-plus", bg: "rgba(14,124,134,0.14)", color: "#0E7C86" },
+  ATENCION_ESTADO_CAMBIADO: { icono: "bi-arrow-repeat", bg: "rgba(46,134,193,0.14)", color: "#2E86C1" },
+  ATENCION_ELIMINADA: { icono: "bi-trash", bg: "rgba(221,68,68,0.14)", color: "#DD4444" },
   LOGIN: { icono: "bi-box-arrow-in-right", bg: "rgba(46,134,193,0.14)", color: "#2E86C1" },
   LOGOUT: { icono: "bi-box-arrow-right", bg: "rgba(108,117,125,0.14)", color: "#6c757d" },
   SOLICITUD: { icono: "bi-file-earmark-plus", bg: "rgba(14,124,134,0.14)", color: "#0E7C86" },
@@ -540,26 +544,9 @@ export async function mockChangeEstado(id, estado, actor) {
 }
 
 // ── Catálogo ─────────────────────────────────────────────
-export async function mockListPrestaciones() {
-  await esperar(250);
-  return [...prestaciones];
-}
-
-export async function mockCreatePrestacion(data, actor) {
-  await esperar(250);
-  const p = { id: prestaciones.length + 1, ...data, activa: true };
-  prestaciones.push(p);
-  registrarAudit("CREACION", actor, "Prestación", p.nombre, `Creó prestación "${p.nombre}"`);
-  return p;
-}
-
-export async function mockUpdatePrestacion(id, data) {
-  await esperar(250);
-  const idx = prestaciones.findIndex((p) => p.id === Number(id));
-  if (idx >= 0) prestaciones[idx] = { ...prestaciones[idx], ...data };
-  return prestaciones[idx];
-}
-
+// Las prestaciones ya no tienen mocks: se consumen del backend (DB) en
+// servicios/catalogo.js. El arreglo `prestaciones` se mantiene solo como
+// referencia para los mocks de boxes/cupos/atenciones que aún no tienen API.
 export async function mockListBoxes() {
   await esperar(250);
   return [...boxes];

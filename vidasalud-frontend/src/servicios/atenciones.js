@@ -40,11 +40,12 @@ const nombreUsuario = (id) => {
 
 // Traduce Atencion del backend (pacienteId, prestacionId, fechaHora, estado,
 // codigoBox, pacienteNombre, pacienteEmail, observaciones, centroId) a la
-// forma que espera la UI. El nombre de la prestación viene del catálogo real;
-// el del paciente, del backend o de los usuarios demo (si coincide).
-const aAtencionUI = (a, prestaciones) => {
+// forma que espera la UI. El nombre de la prestación y del centro vienen del
+// catálogo real; el del paciente, del backend o de los usuarios demo (si coincide).
+const aAtencionUI = (a, prestaciones, centros = new Map()) => {
   const p = prestaciones.get(Number(a.prestacionId));
   const usuario = nombreUsuario(a.pacienteId);
+  const centro = centros.get(Number(a.centroId));
   return {
     id: a.id,
     codigo: `VSA-${String(a.id).padStart(4, '0')}`,
@@ -56,7 +57,7 @@ const aAtencionUI = (a, prestaciones) => {
     categoria: p?.categoria || 'medicina',
     duracionMin: p?.duracionMin ?? 20,
     centroId: a.centroId ?? null,
-    centroNombre: usuario?.centroNombre || '—',
+    centroNombre: centro?.nombre || usuario?.centroNombre || (a.centroId ? `Centro ${a.centroId}` : '—'),
     boxId: null,
     boxNombre: a.codigoBox || 'Sala de procedimientos',
     fecha: String(a.fechaHora).slice(0, 10),
@@ -74,15 +75,17 @@ export const atencionesService = {
     if (USA_API_ATENCIONES) {
       const params = {};
       if (filtros.estado && filtros.estado !== 'Todas') params.estado = ESTADO_A_ENUM[filtros.estado];
-      const [lista, prestaciones] = await Promise.all([
+      const [lista, prestaciones, centros] = await Promise.all([
         api.get('/atenciones', { params }),
         api.get('/catalogo/prestaciones'),
+        api.get('/catalogo/centros'),
       ]);
-      const mapa = new Map(prestaciones.map((p) => [Number(p.id), p]));
+      const mapaPrestaciones = new Map(prestaciones.map((p) => [Number(p.id), p]));
+      const mapaCentros = new Map((centros || []).map((c) => [Number(c.id), c]));
       return lista
         .filter((a) => !filtros.fecha || String(a.fechaHora).startsWith(filtros.fecha))
         .filter((a) => !filtros.pacienteId || String(a.pacienteId) === String(filtros.pacienteId))
-        .map((a) => aAtencionUI(a, mapa));
+        .map((a) => aAtencionUI(a, mapaPrestaciones, mapaCentros));
     }
     if (USE_MOCKS) return mock.mockListAppointments(filtros);
     return api.get('/appointments', { params: filtros });
@@ -127,16 +130,18 @@ export const atencionesService = {
   // microservicio real, se calcula desde GET /atenciones en lugar de los mocks.
   salaEspera: async () => {
     if (USA_API_ATENCIONES) {
-      const [lista, prestaciones] = await Promise.all([
+      const [lista, prestaciones, centros] = await Promise.all([
         api.get('/atenciones'),
         api.get('/catalogo/prestaciones'),
+        api.get('/catalogo/centros'),
       ]);
-      const mapa = new Map(prestaciones.map((p) => [Number(p.id), p]));
+      const mapaPrestaciones = new Map(prestaciones.map((p) => [Number(p.id), p]));
+      const mapaCentros = new Map((centros || []).map((c) => [Number(c.id), c]));
       const hoy = hoyISO();
       return lista
         .filter((a) => SALA_ESPERA_ESTADOS.has(a.estado))
         .filter((a) => String(a.fechaHora).startsWith(hoy))
-        .map((a) => ({ ...aAtencionUI(a, mapa), tiempoEsperaMin: calcularEsperaMin(a.fechaHora, a.estado) }))
+        .map((a) => ({ ...aAtencionUI(a, mapaPrestaciones, mapaCentros), tiempoEsperaMin: calcularEsperaMin(a.fechaHora, a.estado) }))
         .sort((x, y) => (x.estado === "En espera" ? -1 : 1) - (y.estado === "En espera" ? -1 : 1) || String(x.hora).localeCompare(String(y.hora)));
     }
     if (USE_MOCKS) return mock.mockSalaEspera();

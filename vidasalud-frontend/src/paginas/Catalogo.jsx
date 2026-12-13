@@ -38,6 +38,7 @@ export default function Catalog() {
       </div>
 
       {tab === "prestaciones" && <PrestacionesTab esAdmin={esAdmin} />}
+      {tab === "centros" && <CentrosTab esAdmin={esAdmin} />}
       {tab === "boxes" && <BoxesTab esAdmin={esAdmin} />}
       {tab === "cupos" && <CuposTab />}
     </div>
@@ -131,6 +132,146 @@ function PrestacionesTab({ esAdmin }) {
             <input className="form-check-input" type="checkbox" id="reqBox" checked={form.requiereBox} onChange={(e) => setForm({ ...form, requiereBox: e.target.checked })} />
             <label className="form-check-label small" htmlFor="reqBox">Requiere un box clínico</label>
           </div>
+      </ModalFormulario>
+    </>
+  );
+}
+
+// ── Centros ───────────────────────────────────────────────
+function CentrosTab({ esAdmin }) {
+  const [lista, setLista] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [showModal, setShowModal] = useState(false);
+  const [editando, setEditando] = useState(null);
+  const [form, setForm] = useState({ nombre: "", tipo: "cesfam", direccion: "", ciudad: "", telefono: "", activa: true });
+  const [error, setError] = useState("");
+
+  const cargar = useCallback(
+    () => catalogoService.getCentros().then(setLista).finally(() => setCargando(false)),
+    [],
+  );
+  useEffect(() => { cargar(); }, [cargar]);
+
+  const abrirNuevo = () => {
+    setEditando(null);
+    setForm({ nombre: "", tipo: "cesfam", direccion: "", ciudad: "", telefono: "", activa: true });
+    setError("");
+    setShowModal(true);
+  };
+
+  const abrirEditar = (c) => {
+    setEditando(c);
+    setForm({
+      nombre: c.nombre || "",
+      tipo: c.tipo || "cesfam",
+      direccion: c.direccion || "",
+      ciudad: c.ciudad || "",
+      telefono: c.telefono || "",
+      activa: c.activa !== false,
+    });
+    setError("");
+    setShowModal(true);
+  };
+
+  const guardar = async (e) => {
+    e.preventDefault();
+    setError("");
+    if (!form.nombre.trim()) { setError("El nombre es obligatorio."); return; }
+    try {
+      if (editando) {
+        await catalogoService.updateCentro(editando.id, form);
+      } else {
+        await catalogoService.createCentro(form);
+      }
+      setShowModal(false);
+      cargar();
+    } catch {
+      setError("No se pudo guardar el centro.");
+    }
+  };
+
+  const alternar = async (c) => {
+    try {
+      await catalogoService.updateCentro(c.id, { ...c, activa: !c.activa });
+      cargar();
+    } catch {
+      setError("No se pudo actualizar el estado del centro.");
+    }
+  };
+
+  return (
+    <>
+      <div className="d-flex justify-content-between align-items-center mb-3">
+        <span className="c-muted small">{lista.length} centros registrados</span>
+        {esAdmin && (
+          <button className="btn btn-sm btn-success" onClick={abrirNuevo}>
+            <i className="bi bi-plus-lg me-1"></i>Nuevo centro
+          </button>
+        )}
+      </div>
+
+      {error && !showModal && <div className="alert alert-danger small py-2">{error}</div>}
+
+      <EstadoContenido cargando={cargando} vacio={lista.length === 0} icono="bi-hospital" mensaje="No hay centros registrados.">
+        <BoTable columnas={["ID", "Nombre", "Tipo", "Dirección", "Ciudad", "Teléfono", "Estado", ...(esAdmin ? [{ texto: "Acciones", clase: "bo-actions-th" }] : [])]}>
+          {lista.map((c) => (
+            <tr key={c.id}>
+              <td><span className="bo-id">{c.id}</span></td>
+              <td className="fw-medium">{c.nombre}</td>
+              <td className="text-capitalize">{c.tipo}</td>
+              <td>{c.direccion || "—"}</td>
+              <td>{c.ciudad || "—"}</td>
+              <td>{c.telefono || "—"}</td>
+              <td><BadgeBloqueado activo={c.activa} textoActivo="Activo" textoInactivo="Inactivo" /></td>
+              {esAdmin && (
+                <td>
+                  <div className="d-flex gap-1">
+                    <button className="btn btn-sm btn-outline-secondary py-0 px-1" onClick={() => abrirEditar(c)} title="Editar" aria-label={`Editar ${c.nombre}`}>
+                      <i className="bi bi-pencil"></i>
+                    </button>
+                    <button className="btn btn-sm btn-outline-secondary py-0 px-1" onClick={() => alternar(c)} title={c.activa ? "Desactivar" : "Activar"} aria-label={c.activa ? `Desactivar ${c.nombre}` : `Activar ${c.nombre}`}>
+                      <i className={`bi ${c.activa ? "bi-pause-circle" : "bi-play-circle"}`}></i>
+                    </button>
+                  </div>
+                </td>
+              )}
+            </tr>
+          ))}
+        </BoTable>
+      </EstadoContenido>
+
+      <ModalFormulario show={showModal} onClose={() => setShowModal(false)} title={editando ? "Editar centro" : "Nuevo centro"} onSubmit={guardar} error={error}>
+        <div className="mb-3">
+          <label className="form-label fw-semibold small">Nombre</label>
+          <input type="text" className="form-control" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} placeholder="Ej: CESFAM Norte" />
+        </div>
+        <div className="row g-3 mb-3">
+          <div className="col-md-6">
+            <label className="form-label fw-semibold small">Tipo</label>
+            <select className="form-select" value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value })}>
+              <option value="cesfam">CESFAM</option>
+              <option value="sapu">SAPU</option>
+              <option value="dental">Dental</option>
+              <option value="otro">Otro</option>
+            </select>
+          </div>
+          <div className="col-md-6">
+            <label className="form-label fw-semibold small">Ciudad</label>
+            <input type="text" className="form-control" value={form.ciudad} onChange={(e) => setForm({ ...form, ciudad: e.target.value })} placeholder="Ej: Santiago" />
+          </div>
+        </div>
+        <div className="mb-3">
+          <label className="form-label fw-semibold small">Dirección</label>
+          <input type="text" className="form-control" value={form.direccion} onChange={(e) => setForm({ ...form, direccion: e.target.value })} placeholder="Ej: Av. Principal 123" />
+        </div>
+        <div className="mb-3">
+          <label className="form-label fw-semibold small">Teléfono</label>
+          <input type="text" className="form-control" value={form.telefono} onChange={(e) => setForm({ ...form, telefono: e.target.value })} placeholder="Ej: +56 2 1234 5678" />
+        </div>
+        <div className="form-check form-switch mb-2">
+          <input className="form-check-input" type="checkbox" id="centroActivo" checked={form.activa} onChange={(e) => setForm({ ...form, activa: e.target.checked })} />
+          <label className="form-check-label small" htmlFor="centroActivo">Centro activo</label>
+        </div>
       </ModalFormulario>
     </>
   );

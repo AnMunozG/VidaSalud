@@ -39,17 +39,12 @@ export const TRANSICIONES_ESTADO = {
   "Cancelada": [],
 };
 
+// Tipos que publica hoy ms-vidasalud-atenciones en `appointments.events`
+// y que persiste ms-vidasalud-audit.
 export const TIPOS_EVENTO_AUDIT = [
-  "LOGIN",
-  "LOGOUT",
-  "SOLICITUD",
-  "CREACION",
-  "CONFIRMACION",
-  "LLEGADA",
-  "INICIO_ATENCION",
-  "CERRADA",
-  "CANCELACION",
-  "EDICION",
+  "ATENCION_CREADA",
+  "ATENCION_ESTADO_CAMBIADO",
+  "ATENCION_ELIMINADA",
 ];
 
 export const CHART_COLORS = ["#0E7C86", "#4EC3C9", "#0A7E4C", "#E8A33D", "#2E86C1", "#9B59B6", "#DD4444"];
