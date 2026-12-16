@@ -1,6 +1,7 @@
 # Credenciales locales (nunca versionar)
 .env
-infra/notify/.env
+infra/apps/.env
+infra/mq/.env
 infra/kafka/.env
 
 # Logs

@@ -51,9 +51,9 @@ Plataforma web para la gestión de atenciones de un centro de salud. Permite adm
 Levanta frontend, BFF, catálogo, atenciones y sus bases MariaDB.
 
 ```bash
-cp .env.example .env
-# editar .env con las IPs/credenciales reales
-docker compose up -d --build
+cp infra/apps/.env.example infra/apps/.env
+# editar infra/apps/.env con las IPs/credenciales reales
+docker compose -f infra/apps/compose.yml --env-file infra/apps/.env up -d --build
 ```
 
 Servicios disponibles:
@@ -68,9 +68,9 @@ Servicios disponibles:
 ### 2. Stack de notificaciones (RabbitMQ + notify)
 
 ```bash
-cp infra/notify/.env.example infra/notify/.env
-# editar infra/notify/.env
-docker compose -f infra/notify/compose.yml --env-file infra/notify/.env up -d --build
+cp infra/mq/.env.example infra/mq/.env
+# editar infra/mq/.env
+docker compose -f infra/mq/compose.yml --env-file infra/mq/.env up -d --build
 ```
 
 | Servicio | Puerto |
@@ -94,7 +94,7 @@ docker compose -f infra/kafka/compose.yml --env-file infra/kafka/.env up -d --bu
 | ms-vidasalud-audit | 8084 |
 | ms-vidasalud-report | 8085 |
 
-> En despliegue distribuido (3 EC2), el `.env` del stack principal debe apuntar a las IPs privadas de las EC2 de notify y Kafka (`RABBITMQ_HOST`, `KAFKA_BOOTSTRAP_SERVERS`, `BFF_AUDIT_BASEURL`, `BFF_REPORT_BASEURL`).
+> En despliegue distribuido (3 EC2), el `infra/apps/.env` debe apuntar a las IPs privadas de las EC2 de notify y Kafka (`RABBITMQ_HOST`, `KAFKA_BOOTSTRAP_SERVERS`, `BFF_AUDIT_BASEURL`, `BFF_REPORT_BASEURL`).
 
 ## Desarrollo sin Docker
 
@@ -128,7 +128,7 @@ Para usar MariaDB en los servicios de apps, activar perfil `mariadb` y configura
 
 ## Variables de entorno
 
-### Stack principal (`.env`)
+### Stack principal (`infra/apps/.env`)
 
 | Variable | Descripción | Ejemplo |
 |---|---|---|
@@ -158,13 +158,12 @@ Para usar MariaDB en los servicios de apps, activar perfil `mariadb` y configura
 
 ```text
 VidaSalud/
-├── docker-compose.yml                 # Stack apps (frontend, bff, catalogo, atenciones, DBs)
-├── .env.example
 ├── README.md
 ├── infra/
-│   ├── mq/compose.yml                 # RabbitMQ local
-│   ├── notify/compose.yml             # EC2 notify: RabbitMQ + ms-vidasalud-notify
-│   ├── notify/.env.example
+│   ├── apps/compose.yml               # Stack apps (frontend, bff, catalogo, atenciones, DBs)
+│   ├── apps/.env.example
+│   ├── mq/compose.yml                 # EC2 notify: RabbitMQ + ms-vidasalud-notify
+│   ├── mq/.env.example
 │   ├── kafka/compose.yml              # EC2 Kafka: Kafka + UI + DB + audit + report
 │   └── kafka/.env.example
 │
@@ -273,8 +272,8 @@ VidaSalud/
 
 ## Notas de despliegue
 
-- `docker-compose.yml` (raíz): EC2 de aplicaciones.
-- `infra/notify/compose.yml`: EC2 de notificaciones (RabbitMQ + notify).
+- `infra/apps/compose.yml`: EC2 de aplicaciones.
+- `infra/mq/compose.yml`: EC2 de notificaciones (RabbitMQ + notify).
 - `infra/kafka/compose.yml`: EC2 de Kafka (Kafka + UI + MariaDB + audit + report).
 - El frontend en Nginx espera certificados montados en:
   - `/etc/nginx/ssl/fullchain.pem`

@@ -1,3 +1,9 @@
+# Stack principal (EC2 de apps): frontend, BFF, catálogo, atenciones y sus DBs.
+#
+# Uso, desde la raíz del repo:
+#   cp infra/apps/.env.example infra/apps/.env   # y ajustar
+#   docker compose -f infra/apps/compose.yml --env-file infra/apps/.env up -d --build
+#
 name: vidasalud
 
 # Entorno común de los 3 microservicios Spring Boot.
@@ -71,7 +77,7 @@ services:
 
   catalogo:
     build:
-      context: ./ms-vidasalud-catalogo
+      context: ../../ms-vidasalud-catalogo
     container_name: ms-vidasalud-catalogo
     restart: unless-stopped
     depends_on:
@@ -88,7 +94,7 @@ services:
 
   atenciones:
     build:
-      context: ./ms-vidasalud-atenciones
+      context: ../../ms-vidasalud-atenciones
     container_name: ms-vidasalud-atenciones
     restart: unless-stopped
     depends_on:
@@ -117,7 +123,7 @@ services:
 
   bff:
     build:
-      context: ./ms-vidasalud-bff
+      context: ../../ms-vidasalud-bff
     container_name: ms-vidasalud-bff
     restart: unless-stopped
     depends_on:
@@ -136,7 +142,7 @@ services:
 
   frontend:
     build:
-      context: ./vidasalud-frontend
+      context: ../../vidasalud-frontend
       args:
         VITE_API_URL: ${VITE_API_URL:-/api}
         VITE_USE_MOCKS: ${VITE_USE_MOCKS:-true}
